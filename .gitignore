@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+models/
+logs/
+results/
+scenarios/single/single.net.xml

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routes>
+    <vType id="car" accel="2.6" decel="4.5" sigma="0.5" length="5" maxSpeed="13.9"/>
+    <vType id="ambulance" vClass="emergency" guiShape="emergency" color="1,0,0"
+           length="6" accel="3.0" decel="5.0" sigma="0" maxSpeed="20" speedFactor="1.3"/>
+
+    <route id="N_S" edges="N2C C2S"/>
+    <route id="N_E" edges="N2C C2E"/>
+    <route id="N_W" edges="N2C C2W"/>
+    <route id="S_N" edges="S2C C2N"/>
+    <route id="S_E" edges="S2C C2E"/>
+    <route id="S_W" edges="S2C C2W"/>
+    <route id="E_N" edges="E2C C2N"/>
+    <route id="E_S" edges="E2C C2S"/>
+    <route id="E_W" edges="E2C C2W"/>
+    <route id="W_N" edges="W2C C2N"/>
+    <route id="W_S" edges="W2C C2S"/>
+    <route id="W_E" edges="W2C C2E"/>
+    <flow id="f_N_S" type="car" route="N_S" begin="0" end="3600" probability="0.0279" departLane="best" departSpeed="max"/>
+    <flow id="f_N_E" type="car" route="N_E" begin="0" end="3600" probability="0.0093" departLane="best" departSpeed="max"/>
+    <flow id="f_N_W" type="car" route="N_W" begin="0" end="3600" probability="0.0093" departLane="best" departSpeed="max"/>
+    <flow id="f_S_N" type="car" route="S_N" begin="0" end="3600" probability="0.0297" departLane="best" departSpeed="max"/>
+    <flow id="f_S_E" type="car" route="S_E" begin="0" end="3600" probability="0.0099" departLane="best" departSpeed="max"/>
+    <flow id="f_S_W" type="car" route="S_W" begin="0" end="3600" probability="0.0099" departLane="best" departSpeed="max"/>
+    <flow id="f_E_N" type="car" route="E_N" begin="0" end="3600" probability="0.0096" departLane="best" departSpeed="max"/>
+    <flow id="f_E_S" type="car" route="E_S" begin="0" end="3600" probability="0.0096" departLane="best" departSpeed="max"/>
+    <flow id="f_E_W" type="car" route="E_W" begin="0" end="3600" probability="0.0288" departLane="best" departSpeed="max"/>
+    <flow id="f_W_N" type="car" route="W_N" begin="0" end="3600" probability="0.0097" departLane="best" departSpeed="max"/>
+    <flow id="f_W_S" type="car" route="W_S" begin="0" end="3600" probability="0.0097" departLane="best" departSpeed="max"/>
+    <flow id="f_W_E" type="car" route="W_E" begin="0" end="3600" probability="0.0292" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_0" type="ambulance" route="E_N" depart="133.7" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_1" type="ambulance" route="N_E" depart="399.6" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_2" type="ambulance" route="E_W" depart="601.6" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_3" type="ambulance" route="E_N" depart="772.9" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_4" type="ambulance" route="E_N" depart="1068.4" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_5" type="ambulance" route="N_E" depart="1384.0" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_6" type="ambulance" route="E_N" depart="1615.7" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_7" type="ambulance" route="E_S" depart="1909.9" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_8" type="ambulance" route="N_E" depart="2134.6" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_9" type="ambulance" route="S_W" depart="2373.5" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_10" type="ambulance" route="N_E" depart="2573.8" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_11" type="ambulance" route="N_W" depart="2904.8" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_12" type="ambulance" route="W_N" depart="3120.4" departLane="best" departSpeed="max"/>
+    <vehicle id="amb_13" type="ambulance" route="E_S" depart="3323.7" departLane="best" departSpeed="max"/>
+</routes>

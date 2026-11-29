@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Une voie par sens, 50 km/h (13.9 m/s).
+     Avec une seule voie, une ambulance bloquée derrière une file ne peut pas doubler :
+     c'est exactement la situation que RESCUE GREEN veut éviter. -->
+<edges>
+    <edge id="N2C" from="N" to="C" numLanes="1" speed="13.9"/>
+    <edge id="C2N" from="C" to="N" numLanes="1" speed="13.9"/>
+    <edge id="S2C" from="S" to="C" numLanes="1" speed="13.9"/>
+    <edge id="C2S" from="C" to="S" numLanes="1" speed="13.9"/>
+    <edge id="E2C" from="E" to="C" numLanes="1" speed="13.9"/>
+    <edge id="C2E" from="C" to="E" numLanes="1" speed="13.9"/>
+    <edge id="W2C" from="W" to="C" numLanes="1" speed="13.9"/>
+    <edge id="C2W" from="C" to="W" numLanes="1" speed="13.9"/>
+</edges>

@@ -1,0 +1,8 @@
+traci
+sumolib
+gymnasium>=0.29
+stable-baselines3>=2.2
+torch
+numpy
+pandas
+matplotlib
