@@ -15,10 +15,22 @@ ARMS = ["N", "S", "E", "W"]
 OPPOSITE = {"N": "S", "S": "N", "E": "W", "W": "E"}
 
 # Probabilité qu'une voiture parte d'une branche, à chaque seconde.
-DEMAND = {"low": 0.05, "medium": 0.10, "high": 0.16}
+# v2 : trafic moyen et fort abaissés (avant : 0.10 et 0.16). À 0.16, le carrefour à une voie
+# était saturé : les files remplissaient toute la route et aucune méthode ne pouvait aider l'ambulance.
+DEMAND = {"low": 0.05, "medium": 0.08, "high": 0.11}
 
-VTYPES = """    <vType id="car" accel="2.6" decel="4.5" sigma="0.5" length="5" maxSpeed="13.9"/>
-    <vType id="ambulance" vClass="emergency" guiShape="emergency" color="1,0,0"
+# Voitures : plusieurs modèles et couleurs (affichage uniquement : même taille et même conduite).
+_CAR = 'accel="2.6" decel="4.5" sigma="0.5" length="5" maxSpeed="13.9"'
+VTYPES = f"""    <vTypeDistribution id="car">
+        <vType id="car_berline_grise" {_CAR} guiShape="passenger/sedan" color="0.70,0.72,0.75" probability="0.22"/>
+        <vType id="car_citadine_rouge" {_CAR} guiShape="passenger/hatchback" color="0.80,0.15,0.15" probability="0.14"/>
+        <vType id="car_berline_bleue" {_CAR} guiShape="passenger/sedan" color="0.15,0.35,0.70" probability="0.16"/>
+        <vType id="car_break_noir" {_CAR} guiShape="passenger/wagon" color="0.15,0.15,0.17" probability="0.14"/>
+        <vType id="car_citadine_blanche" {_CAR} guiShape="passenger/hatchback" color="0.95,0.95,0.93" probability="0.14"/>
+        <vType id="car_utilitaire_vert" {_CAR} guiShape="passenger/van" color="0.25,0.50,0.30" probability="0.08"/>
+        <vType id="car_taxi" {_CAR} guiShape="taxi" color="0.98,0.80,0.10" probability="0.12"/>
+    </vTypeDistribution>
+    <vType id="ambulance" vClass="emergency" guiShape="emergency" color="1,1,1"
            length="6" accel="3.0" decel="5.0" sigma="0" maxSpeed="20" speedFactor="1.3"/>
 """
 

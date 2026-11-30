@@ -4,14 +4,19 @@
     - État   : files et densité par voie entrante, phase actuelle, temps depuis le dernier
                changement, présence / distance / voie de l'ambulance.
     - Action : indice de la phase verte à appliquer.
-    - Récompense : pénalité pour les files des voitures + forte pénalité pour chaque seconde
-               où une ambulance est arrêtée.
+    - Récompense (v2) : pénalité pour les files des voitures + forte pénalité pour le TEMPS PERDU
+               par les ambulances (time loss SUMO). Avant (v1), seul l'arrêt complet était pénalisé :
+               une ambulance qui avançait au pas dans une file ne coûtait rien à l'agent.
 Sécurité : durée minimale de vert et phase jaune obligatoire avant chaque changement.
+
+Résultats (v2) : TOUTES les ambulances prévues dans le scénario sont comptées, y compris celles qui
+ne sont pas arrivées à la fin (leur temps est compté jusqu'à la fin de la simulation).
 
 La simulation est faite par SUMO, contrôlé en Python via TraCI.
 """
 import os
 import sys
+import xml.etree.ElementTree as ET
 
 import numpy as np
 import gymnasium as gym
@@ -24,6 +29,15 @@ import sumolib  # noqa: E402
 
 AMB_TYPE = "ambulance"
 VEH_GAP = 7.5  # place occupée par un véhicule dans une file (m)
+
+
+def read_ambulances(route_file):
+    """Lit dans le fichier de trafic les ambulances prévues : {id: heure de départ prévue}."""
+    out = {}
+    for v in ET.parse(route_file).getroot().iter("vehicle"):
+        if v.get("type") == AMB_TYPE:
+            out[v.get("id")] = float(v.get("depart"))
+    return out
 
 
 class RescueEnv(gym.Env):
@@ -40,8 +54,8 @@ class RescueEnv(gym.Env):
         self.yellow_time = yellow_time
         self.min_green = min_green
         self.sim_end = sim_end
-        self.w_queue = w_queue
-        self.w_amb = w_amb
+        self.w_queue = w_queue      # poids des files de voitures dans la récompense
+        self.w_amb = w_amb          # poids de chaque seconde PERDUE par une ambulance
         self.sumo_seed = sumo_seed
         self.label = label
         self.conn = None
@@ -64,6 +78,13 @@ class RescueEnv(gym.Env):
                "--seed", str(self.sumo_seed)]
         if self.gui:
             cmd += ["--start", "true", "--quit-on-end", "true", "--delay", "100"]
+            # Affichage embelli (si les fichiers existent) : style réaliste + décor (herbe, immeubles, hôpital…)
+            folder = os.path.dirname(self.net_file)
+            view, decor = os.path.join(folder, "view.xml"), os.path.join(folder, "decor.poly.xml")
+            if os.path.exists(view):
+                cmd += ["--gui-settings-file", view]
+            if os.path.exists(decor):
+                cmd += ["--additional-files", decor]
         traci.start(cmd, label=self.label)
         self.conn = traci.getConnection(self.label)
 
@@ -118,28 +139,35 @@ class RescueEnv(gym.Env):
         self.time_since_change = 0.0
         self.conn.trafficlight.setRedYellowGreenState(self.tls, self.green_states[0])
 
-        self.amb_depart, self.amb_travel, self.amb_wait = {}, {}, {}
-        self.total_wait = 0      # somme, seconde par seconde, des véhicules arrêtés (véh·s)
+        # Suivi des ambulances
+        self.amb_planned = {v: d for v, d in read_ambulances(route_file).items() if d < self.sim_end}
+        self.amb_depart_delay = {}   # attente avant d'entrer sur la route
+        self.amb_timeloss = {}       # dernier temps perdu connu sur la route (SUMO)
+        self.amb_arrival = {}        # heure d'arrivée
+        self.amb_halt = {}           # secondes à l'arrêt complet (sur la route)
+
+        self.total_wait = 0          # somme, seconde par seconde, des véhicules arrêtés (véh·s)
         self.arrived = 0
         return self._obs(), {}
 
     def step(self, action):
         action = int(action)
-        amb_halt = 0
+        amb_loss = 0.0
 
         # Changement de phase autorisé seulement après le vert minimum, avec un jaune entre les deux.
         if action != self.green_idx and self.time_since_change >= self.min_green:
             self.conn.trafficlight.setRedYellowGreenState(self.tls, self._yellow_state(action))
-            amb_halt += self._simulate(self.yellow_time)
+            amb_loss += self._simulate(self.yellow_time)
             self.green_idx = action
             self.conn.trafficlight.setRedYellowGreenState(self.tls, self.green_states[action])
             self.time_since_change = 0.0
 
-        amb_halt += self._simulate(self.delta_time)
+        amb_loss += self._simulate(self.delta_time)
         self.time_since_change += self.delta_time
 
         queue = sum(self.conn.lane.getLastStepHaltingNumber(ln) for ln in self.in_lanes)
-        reward = -self.w_queue * queue / (self.n_lanes * 10.0) - self.w_amb * amb_halt
+        # v2 : on pénalise chaque seconde PERDUE par une ambulance (même si elle avance au pas)
+        reward = -self.w_queue * queue / (self.n_lanes * 10.0) - self.w_amb * amb_loss
 
         t = self.conn.simulation.getTime()
         terminated = t >= self.sim_end or self.conn.simulation.getMinExpectedNumber() == 0
@@ -156,26 +184,73 @@ class RescueEnv(gym.Env):
 
     def _simulate(self, seconds):
         """Avance la simulation seconde par seconde et met à jour les métriques.
-        Renvoie le nombre de secondes où une ambulance était arrêtée."""
+        Renvoie le temps perdu par les ambulances pendant cette période (en secondes)."""
         c = self.conn
-        amb_halt = 0
+        amb_loss = 0.0
         for _ in range(int(seconds)):
             c.simulationStep()
             t = c.simulation.getTime()
             for v in c.simulation.getDepartedIDList():
-                if c.vehicle.getTypeID(v) == AMB_TYPE:
-                    self.amb_depart[v] = t
+                if v in self.amb_planned:
+                    try:
+                        delay = c.vehicle.getDepartDelay(v)
+                    except Exception:
+                        delay = max(0.0, t - self.amb_planned[v])
+                    self.amb_depart_delay[v] = delay
+                    self.amb_timeloss[v] = 0.0
+                    if self.gui:
+                        self._gui_follow(v, depart_delay=delay)
             for v in c.simulation.getArrivedIDList():
                 self.arrived += 1
-                if v in self.amb_depart and v not in self.amb_travel:
-                    self.amb_travel[v] = t - self.amb_depart[v]
+                if v in self.amb_planned and v not in self.amb_arrival:
+                    self.amb_arrival[v] = t
+                    if self.gui:
+                        print(f"  {v} arrivée : trajet {t - self.amb_planned[v]:.0f} s, "
+                              f"temps perdu {self._amb_loss(v, t):.0f} s")
+                        self._gui_next()
             for v in c.vehicle.getIDList():
                 if c.vehicle.getSpeed(v) < 0.1:
                     self.total_wait += 1
-                    if v in self.amb_depart:
-                        amb_halt += 1
-                        self.amb_wait[v] = self.amb_wait.get(v, 0) + 1
-        return amb_halt
+                    if v in self.amb_timeloss:
+                        self.amb_halt[v] = self.amb_halt.get(v, 0) + 1
+                if v in self.amb_timeloss:
+                    tl = c.vehicle.getTimeLoss(v)          # temps perdu cumulé, calculé par SUMO
+                    amb_loss += max(0.0, tl - self.amb_timeloss[v])
+                    self.amb_timeloss[v] = tl
+        return amb_loss
+
+    def _amb_loss(self, v, t_end):
+        """Temps perdu total d'une ambulance : attente pour entrer + temps perdu sur la route.
+        Si elle n'est jamais entrée sur la route, tout le temps depuis son départ prévu est perdu."""
+        if v in self.amb_depart_delay:
+            return self.amb_depart_delay[v] + self.amb_timeloss.get(v, 0.0)
+        return max(0.0, t_end - self.amb_planned[v])
+
+    # ------------------------------------------------- affichage (mode --gui)
+    def _gui_follow(self, veh, depart_delay=0.0):
+        """Entoure l'ambulance d'un cercle rouge et la fait suivre par la caméra."""
+        c = self.conn
+        try:
+            c.vehicle.highlight(veh, color=(255, 0, 0, 255), size=12)
+        except Exception:
+            pass
+        try:
+            c.gui.trackVehicle("View #0", veh)
+            c.gui.setZoom("View #0", 400)
+        except Exception:
+            pass
+        t = c.simulation.getTime()
+        extra = f" (après {depart_delay:.0f} s d'attente pour entrer : route pleine)" if depart_delay >= 1 else ""
+        print(f"[{t:6.0f} s] {veh} part{extra} : la caméra la suit")
+
+    def _gui_next(self):
+        """Après l'arrivée d'une ambulance : suivre la suivante encore en route, s'il y en a une."""
+        c = self.conn
+        active = [v for v in c.vehicle.getIDList() if v in self.amb_timeloss and v not in self.amb_arrival]
+        try:
+            c.gui.trackVehicle("View #0", active[0] if active else "")
+        except Exception:
+            pass
 
     def ambulance_info(self):
         """Ambulance la plus proche du carrefour sur une voie entrante (ou None)."""
@@ -206,12 +281,27 @@ class RescueEnv(gym.Env):
         return obs
 
     def metrics(self):
-        travel = list(self.amb_travel.values())
-        waits = [self.amb_wait.get(v, 0) for v in self.amb_travel]
+        """Résultats de l'épisode. TOUTES les ambulances prévues sont comptées :
+        une ambulance non arrivée est comptée jusqu'à la fin de la simulation."""
+        t_end = self.conn.simulation.getTime()
+        travel, loss, halt = [], [], []
+        for v, dep in self.amb_planned.items():
+            if dep > t_end:
+                continue                                   # partirait après la fin : ignorée
+            end = self.amb_arrival.get(v, t_end)
+            travel.append(end - dep)
+            loss.append(self._amb_loss(v, t_end))
+            # temps à l'arrêt = arrêts sur la route + attente avant d'entrer
+            # (une ambulance jamais entrée a attendu depuis son départ prévu jusqu'à la fin)
+            waited_to_enter = self.amb_depart_delay.get(v, max(0.0, t_end - dep))
+            halt.append(self.amb_halt.get(v, 0) + waited_to_enter)
+        mean = lambda x: float(np.mean(x)) if x else float("nan")  # noqa: E731
         return {
             "amb_count": len(travel),
-            "amb_travel_mean": float(np.mean(travel)) if travel else float("nan"),
-            "amb_wait_mean": float(np.mean(waits)) if waits else float("nan"),
+            "amb_arrived": len(self.amb_arrival),
+            "amb_travel_mean": mean(travel),
+            "amb_timeloss_mean": mean(loss),
+            "amb_wait_mean": mean(halt),
             "total_wait_veh_s": int(self.total_wait),
             "arrived": int(self.arrived),
         }

@@ -3,5 +3,6 @@ __pycache__/
 .venv/
 models/
 logs/
-results/
+results*/
 scenarios/single/single.net.xml
+scenarios/single/decor.poly.xml

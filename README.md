@@ -54,6 +54,10 @@ python src/generate_routes.py
 python src/train_dqn.py --steps 2000
 python src/train_dqn.py --steps 100000
 
+#    L'entraînement peut être coupé avec Ctrl+C (il sauvegarde avant de s'arrêter)
+#    et repris plus tard là où il s'était arrêté :
+python src/train_dqn.py --steps 100000 --resume
+
 # 4. Comparer les 3 politiques sur les 9 scénarios de test
 python src/evaluate.py
 
@@ -87,3 +91,29 @@ Résultats : `results/results.csv` (détail), `results/summary.csv` (moyennes) e
 - Poids de la récompense : `w_queue` et `w_amb` dans `RescueEnv`.
 - L’ambulance respecte les feux (pas de « gyrophare » qui lui permet de griller un feu rouge) :
   c’est volontaire, pour mesurer l’effet des feux et des files sur son trajet.
+
+## Version 2 (étape 1 bis)
+
+Corrections après la première évaluation :
+- **Trafic** (`generate_routes.py`) : moyen 0,10 → 0,08 et fort 0,16 → 0,11 voiture/s par route
+  (à 0,16, le carrefour était saturé).
+- **Récompense** (`rescue_env.py`) : pénalise le **temps perdu** par l'ambulance (même quand elle avance au pas),
+  et plus seulement ses arrêts complets.
+- **Résultats** (`rescue_env.py`, `evaluate.py`) : toutes les ambulances sont comptées, même celles qui ne
+  sont pas arrivées à la fin ; ajout du temps perdu moyen (`amb_timeloss_mean`).
+- **Versions séparées** : le modèle v2 est `models/dqn_v2.zip`, ses résultats vont dans `results_v2/`
+  (le modèle v1 `models/dqn_single.zip` et le dossier `results/` sont conservés).
+
+```bash
+python src/generate_routes.py                 # nouveau trafic
+python src/train_dqn.py --steps 100000        # → models/dqn_v2.zip (≈ 1 h 15)
+python src/evaluate.py                        # → results_v2/
+```
+
+### Affichage embelli (mode --gui uniquement)
+
+- `scenarios/single/view.xml` : style réaliste « real world » (routes grises, marquages, véhicules détaillés).
+- `scenarios/single/decor.poly.xml` : herbe, trottoirs, immeubles, arbres et un hôpital (créé par
+  `python src/make_decor.py`, lancé automatiquement par `build_net.bat`).
+- Voitures de plusieurs modèles et couleurs (`generate_routes.py`) ; l'ambulance reste blanche.
+Le décor n'a aucun effet sur le trafic ni sur l'entraînement.

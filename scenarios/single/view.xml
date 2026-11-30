@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Réglages d'affichage de SUMO-GUI pour RESCUE GREEN (chargés automatiquement en mode --gui).
+     "real world" : routes grises avec marquages au sol, véhicules dessinés de façon réaliste. -->
+<viewsettings>
+    <scheme name="real world"/>
+    <delay value="100"/>
+</viewsettings>
