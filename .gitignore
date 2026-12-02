@@ -6,3 +6,4 @@ logs/
 results*/
 scenarios/single/single.net.xml
 scenarios/single/decor.poly.xml
+scenarios/corridor/corridor.net.xml
