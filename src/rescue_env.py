@@ -34,9 +34,11 @@ VEH_GAP = 7.5  # place occupée par un véhicule dans une file (m)
 def read_ambulances(route_file):
     """Lit dans le fichier de trafic les ambulances prévues : {id: heure de départ prévue}."""
     out = {}
-    for v in ET.parse(route_file).getroot().iter("vehicle"):
-        if v.get("type") == AMB_TYPE:
-            out[v.get("id")] = float(v.get("depart"))
+    root = ET.parse(route_file).getroot()
+    for tag in ("vehicle", "trip"):          # le corridor décrit les ambulances avec <trip>
+        for v in root.iter(tag):
+            if v.get("type") == AMB_TYPE:
+                out[v.get("id")] = float(v.get("depart"))
     return out
 
 

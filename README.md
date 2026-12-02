@@ -117,3 +117,36 @@ python src/evaluate.py                        # → results_v2/
   `python src/make_decor.py`, lancé automatiquement par `build_net.bat`).
 - Voitures de plusieurs modèles et couleurs (`generate_routes.py`) ; l'ambulance reste blanche.
 Le décor n'a aucun effet sur le trafic ni sur l'entraînement.
+
+## Étape 2a : le corridor (3 carrefours, un agent par feu)
+
+Une avenue Ouest-Est avec 3 carrefours à feux (J1, J2, J3) espacés de 200 m et une rue transversale à chacun.
+70 % des ambulances traversent toute l'avenue : c'est là que les feux doivent coopérer.
+
+| Fichier | Rôle |
+|---|---|
+| `scenarios/corridor/` | Le réseau (nœuds, routes, `build_net.bat`) |
+| `src/generate_routes_corridor.py` | Le trafic : avenue chargée, rues plus calmes, ambulances (≈ 14 par heure) |
+| `src/corridor_env.py` | L'environnement multi-agents : un agent par feu ; chaque agent voit l'ambulance qui approche jusqu'à 600 m, même 1 ou 2 carrefours avant |
+| `src/policies_corridor.py` | Cycle fixe et préemption sur chaque feu (sans coordination) |
+| `src/evaluate_corridor.py` | Comparaison des politiques → `results_corridor/` |
+
+```bash
+.\scenarios\corridor\build_net.bat
+python src/generate_routes_corridor.py
+python src/evaluate_corridor.py                                       # cycle fixe + préemption
+python src/evaluate_corridor.py --policies preemption --gui --routes "scenarios/corridor/routes/test/test_medium_100.rou.xml"
+```
+
+## Étape 2b : IPPO et MAPPO (`src/marl.py`)
+
+Un agent par feu, réseau acteur partagé (ANN 2 × 128). IPPO : récompense locale, critique local.
+MAPPO : récompense d'équipe, critique centralisé (voit les 3 carrefours pendant l'entraînement).
+
+```bash
+python src/marl.py --algo mappo --episodes 2      # test rapide
+python src/marl.py --algo ippo  --episodes 100    # → models/ippo_corridor.pt,  journal logs/ippo_corridor.csv
+python src/marl.py --algo mappo --episodes 100    # → models/mappo_corridor.pt, journal logs/mappo_corridor.csv
+python src/marl.py --algo mappo --episodes 100 --resume   # reprise après Ctrl+C (sauvegarde tous les 5 épisodes)
+python src/evaluate_corridor.py --policies fixed_time preemption ippo mappo
+```
