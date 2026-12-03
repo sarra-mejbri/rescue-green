@@ -30,6 +30,14 @@ from torch.distributions import Categorical
 from corridor_env import CorridorEnv
 
 
+def make_env(name, net, route_files, label, gui=False, sim_end=None):
+    """corridor : 3 carrefours (étape 2) | city : vraie ville, ex. Tunis (étape 3)."""
+    if name == "city":
+        from city_env import CityEnv  # noqa: WPS433
+        return CityEnv(net, route_files, gui=gui, label=label, sim_end=sim_end or 1800)
+    return CorridorEnv(net, route_files, gui=gui, label=label)
+
+
 # --------------------------------------------------------------------------- réseaux
 class Actor(nn.Module):
     """Réseau acteur (ANN) : observation d'un feu -> probabilité de chaque phase verte."""
@@ -106,7 +114,7 @@ def train(args):
     np.random.seed(args.seed)
     route_files = sorted(glob.glob(args.routes))
     assert route_files, "Aucun fichier de routes : lancez d'abord src/generate_routes_corridor.py"
-    env = CorridorEnv(args.net, route_files, label=f"train_{args.algo}")
+    env = make_env(args.env, args.net, route_files, label=f"train_{args.algo}", sim_end=args.sim_end)
     env.rng = np.random.default_rng(args.seed)
     N, obs_dim = env.n_agents, env.obs_dim
     n_act = max(env.n_actions.values())
@@ -116,9 +124,10 @@ def train(args):
     actor, critic = Actor(obs_dim, n_act, args.hidden), Critic(cin_dim, args.hidden)
     opt = torch.optim.Adam(list(actor.parameters()) + list(critic.parameters()), lr=args.lr)
 
-    out = args.out or f"models/{args.algo}_corridor.pt"
+    tag = "corridor" if args.env == "corridor" else "tunis"
+    out = args.out or f"models/{args.algo}_{tag}.pt"
     ckpt_path = out.replace(".pt", "_checkpoint.pt")
-    log_path = f"logs/{args.algo}_corridor.csv"
+    log_path = f"logs/{args.algo}_{tag}.csv"
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     os.makedirs("logs", exist_ok=True)
 
@@ -143,7 +152,7 @@ def train(args):
                     "cin_dim": cin_dim, "agents": env.agents, "episode": episode,
                     "actor": actor.state_dict(), "critic": critic.state_dict(), "opt": opt.state_dict()}, path)
 
-    print(f"{args.algo.upper()} | agents {env.agents} | observation {obs_dim} | actions {n_act} | "
+    print(f"{args.algo.upper()} | {env.n_agents} feux | observation {obs_dim} | actions {n_act} | "
           f"entrée du critique {cin_dim}")
     try:
         for ep in range(start, args.episodes):
@@ -235,8 +244,10 @@ def train(args):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--algo", choices=["ippo", "mappo"], default="mappo")
-    ap.add_argument("--net", default="scenarios/corridor/corridor.net.xml")
-    ap.add_argument("--routes", default="scenarios/corridor/routes/train/*.rou.xml")
+    ap.add_argument("--env", choices=["corridor", "city"], default="corridor")
+    ap.add_argument("--net", default=None)
+    ap.add_argument("--routes", default=None)
+    ap.add_argument("--sim-end", type=int, default=None, help="durée d'un épisode (s) pour --env city (défaut 1800)")
     ap.add_argument("--episodes", type=int, default=100, help="nombre TOTAL d'épisodes (1 épisode = 1 h simulée)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--resume", action="store_true")
@@ -252,7 +263,14 @@ def main():
     ap.add_argument("--ent-coef", type=float, default=0.01, help="bonus d'exploration")
     ap.add_argument("--reward-scale", type=float, default=0.1)
     ap.add_argument("--seed", type=int, default=0)
-    train(ap.parse_args())
+    args = ap.parse_args()
+    if args.env == "city":
+        args.net = args.net or "scenarios/tunis/tunis_final.net.xml.gz"
+        args.routes = args.routes or "scenarios/tunis/routes/train/*.rou.xml"
+    else:
+        args.net = args.net or "scenarios/corridor/corridor.net.xml"
+        args.routes = args.routes or "scenarios/corridor/routes/train/*.rou.xml"
+    train(args)
 
 
 if __name__ == "__main__":

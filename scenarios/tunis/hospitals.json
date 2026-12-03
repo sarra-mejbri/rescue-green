@@ -1,0 +1,37 @@
+{
+  "Hôpital Charles Nicolle": {
+    "lat": 36.80326,
+    "lon": 10.16006,
+    "specialite": "générale",
+    "edge": "-98859085#12",
+    "distance_m": 181
+  },
+  "Hôpital La Rabta": {
+    "lat": 36.8021,
+    "lon": 10.1557,
+    "specialite": "générale",
+    "edge": "26267542#0",
+    "distance_m": 268
+  },
+  "Hôpital Aziza Othmana": {
+    "lat": 36.79673,
+    "lon": 10.16874,
+    "specialite": "générale",
+    "edge": "1587749444",
+    "distance_m": 55
+  },
+  "Hôpital d'enfants Béchir Hamza": {
+    "lat": 36.80649,
+    "lon": 10.15897,
+    "specialite": "enfants",
+    "edge": "-43331123#7",
+    "distance_m": 122
+  },
+  "Institut national de neurologie": {
+    "lat": 36.80095,
+    "lon": 10.15819,
+    "specialite": "neurologie",
+    "edge": "787242065",
+    "distance_m": 184
+  }
+}

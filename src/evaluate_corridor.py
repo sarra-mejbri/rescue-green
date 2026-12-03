@@ -15,7 +15,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from corridor_env import CorridorEnv  # noqa: E402
 from policies_corridor import FixedTimeMulti, PreemptionMulti  # noqa: E402
 
 COLS = ["amb_travel_mean", "amb_timeloss_mean", "amb_wait_mean", "total_wait_veh_s", "amb_arrived", "amb_count"]
@@ -37,20 +36,32 @@ def load_learned(kind, path, stochastic=False):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--net", default="scenarios/corridor/corridor.net.xml")
-    ap.add_argument("--routes", default="scenarios/corridor/routes/test/*.rou.xml")
+    ap.add_argument("--env", choices=["corridor", "city"], default="corridor")
+    ap.add_argument("--net", default=None)
+    ap.add_argument("--routes", default=None)
     ap.add_argument("--policies", nargs="+", default=["fixed_time", "preemption"])
-    ap.add_argument("--ippo", default="models/ippo_corridor.pt")
-    ap.add_argument("--mappo", default="models/mappo_corridor.pt")
-    ap.add_argument("--results", default="results_corridor")
+    ap.add_argument("--ippo", default=None)
+    ap.add_argument("--mappo", default=None)
+    ap.add_argument("--results", default=None)
     ap.add_argument("--gui", action="store_true")
     ap.add_argument("--stochastic", action="store_true",
                     help="IPPO/MAPPO tirent leur action au hasard selon leurs probabilités (au lieu de l'argmax)")
     args = ap.parse_args()
+    tag = "corridor" if args.env == "corridor" else "tunis"
+    if args.env == "city":
+        args.net = args.net or "scenarios/tunis/tunis_final.net.xml.gz"
+        args.routes = args.routes or "scenarios/tunis/routes/test/*.rou.xml"
+    else:
+        args.net = args.net or "scenarios/corridor/corridor.net.xml"
+        args.routes = args.routes or "scenarios/corridor/routes/test/*.rou.xml"
+    args.ippo = args.ippo or f"models/ippo_{tag}.pt"
+    args.mappo = args.mappo or f"models/mappo_{tag}.pt"
+    args.results = args.results or f"results_{tag}"
 
     route_files = sorted(glob.glob(args.routes))
     assert route_files, "Aucun fichier de test trouvé : lancez src/generate_routes_corridor.py"
-    env = CorridorEnv(args.net, route_files, gui=args.gui, label="eval_corridor")
+    from marl import make_env  # noqa: WPS433
+    env = make_env(args.env, args.net, route_files, label="eval_" + tag, gui=args.gui)
     print(f"Carrefours (agents) : {env.agents} | phases vertes : {env.n_actions} | taille de l'observation : {env.obs_dim}")
 
     policies = {}

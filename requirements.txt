@@ -6,3 +6,4 @@ torch
 numpy
 pandas
 matplotlib
+streamlit>=1.40
