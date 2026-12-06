@@ -218,7 +218,10 @@ class CorridorEnv:
                     if self.gui:
                         print(f"  {v} arrivée : trajet {t - self.amb_planned[v]:.0f} s, "
                               f"temps perdu {self._amb_loss(v, t):.0f} s")
-            for v in c.vehicle.getIDList():
+            ids = c.vehicle.getIDList()
+            if getattr(self, "light", False):      # plateforme web : seules les ambulances sont suivies
+                ids = [v for v in ids if v in self.amb_timeloss]
+            for v in ids:
                 if c.vehicle.getSpeed(v) < 0.1:
                     self.total_wait += 1
                     if v in self.amb_timeloss:

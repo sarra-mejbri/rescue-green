@@ -67,6 +67,7 @@ class Engine:
         self.session_id = uuid.uuid4().hex
         self.history_error = None
         self.snapshot = {"t": 0, "cars": [], "ambulances": [], "tls": [], "congestion": {}, "ready": False}
+        self.series = collections.deque(maxlen=240)   # évolution des indicateurs (courbes du tableau de bord)
         self.error = None
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
@@ -82,7 +83,10 @@ class Engine:
             info = self.edges[e]
             root_shape = info.get("shape")
             pts = root_shape or [info["start"], info["mid"], info["end"]]
-            path = [list(reversed(self.geo.to_latlon(x, y))) for x, y in pts]     # [lon, lat]
+            if len(pts) > 6:                     # tracé allégé pour la carte (6 points maximum par rue)
+                step = (len(pts) - 1) / 5
+                pts = [pts[round(i * step)] for i in range(6)]
+            path = [[round(c, 5) for c in reversed(self.geo.to_latlon(x, y))] for x, y in pts]   # [lon, lat]
             self.roads.append({"edge": e, "path": path, "type": info["type"], "name": info["name"]})
         self.bases = {}
         for name, h in self.hospitals.items():
@@ -104,11 +108,39 @@ class Engine:
             x, y = sum(p[0] for p in xy) / len(xy), sum(p[1] for p in xy) / len(xy)
             lat, lon = self.geo.to_latlon(x, y)
             self.tls_pos[tl] = (lat, lon)
+        self.buildings = self._load_buildings()
         names = collections.defaultdict(list)
         for e in self.ok:
             if self.edges[e]["name"]:
                 names[self.edges[e]["name"]].append(e)
         self.streets = {n: sorted(es, key=lambda e: -self.edges[e]["len"])[0] for n, es in sorted(names.items())}
+
+    def _load_buildings(self):
+        """Bâtiments OpenStreetMap du quartier (decor.poly.xml.gz) en GPS, avec une hauteur pour la carte 3D."""
+        path = os.path.join(SCEN, "decor.poly.xml.gz")
+        if not os.path.exists(path):
+            return []
+        out = []
+        for p in ET.parse(gzip.open(path)).getroot().iter("poly"):
+            kind = p.get("type", "")
+            if not (kind.startswith("building") or kind in ("amenity.hospital", "amenity.place_of_worship",
+                                                              "historic.castle")):
+                continue
+            pts = [tuple(map(float, xy.split(","))) for xy in p.get("shape", "").split()]
+            if len(pts) < 3:
+                continue
+            xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+            if (max(xs) - min(xs)) * (max(ys) - min(ys)) < 150 and kind != "amenity.hospital":
+                continue                         # petits bâtiments ignorés : carte 3D plus légère
+            if len(pts) > 10:
+                step = (len(pts) - 1) / 9
+                pts = [pts[round(i * step)] for i in range(10)]
+            seed = sum(ord(ch) for ch in p.get("id", "")) % 97
+            height = 28 if kind == "amenity.hospital" else (14 + seed % 22)
+            out.append({"polygon": [[round(c, 5) for c in reversed(self.geo.to_latlon(x, y))] for x, y in pts],
+                        "h": height, "hospital": kind == "amenity.hospital",
+                        "c": [247, 193, 193, 240] if kind == "amenity.hospital" else [236, 243, 240, 235]})
+        return out
 
     def nearest_edge(self, lat, lon):
         x, y = self.geo.to_xy(lat, lon)
@@ -121,6 +153,7 @@ class Engine:
     def _run(self):
         try:
             self.env = CityEnv(NET, [BACKGROUND], sim_end=10 ** 7, label="plateforme")
+            self.env.light = True        # n'interroge que les ambulances à chaque seconde (site plus fluide)
             self.preemption = PreemptionMulti()
             self.ai = None
             if os.path.exists(MODEL):
@@ -145,6 +178,10 @@ class Engine:
                     last_reroute = t
                 self._update_missions(t)
                 self._make_snapshot(t, congestion=(step % 3 == 0))
+                if step % 6 == 0:
+                    k = self.kpis()
+                    self.series.append({"t": t, "active": k["active"], "done": k["done"], "opened": k["opened"],
+                                        "jams": k["jams"], "cars": self.snapshot.get("n_cars", 0)})
                 step += 1
                 if done:
                     t_end = self.env.conn.simulation.getTime()
@@ -295,7 +332,8 @@ class Engine:
                                   "urgence": prop["urgence"], "gravite": prop["gravite"], "edge": prop["edge"],
                                   "lat": lat, "lon": lon, "t0": t, "phase": "vers le patient",
                                   "eta": prop["eta_total"], "eta_initial": prop["eta_total"], "opened": set(),
-                                  "reroutes": 0, "timeloss": 0.0, "t_end": None, "dest": h["edge"]}
+                                  "reroutes": 0, "timeloss": 0.0, "t_end": None, "dest": h["edge"],
+                                  "mode": self.mode}
             self._event("samu", "info", f"Ambulance {k} partie de {prop['base']} ({prop['urgence']}).")
             self._event("trafic", "info", f"Onde verte en préparation pour l'ambulance {k}.")
             self._event("hopital", "alerte" if prop["gravite"] == "vitale" else "info",
@@ -411,7 +449,7 @@ class Engine:
         cars, ambs = [], []
         for v in c.vehicle.getIDList():
             x, y = c.vehicle.getPosition(v)
-            lat, lon = self.geo.to_latlon(x, y)
+            lat, lon = (round(q, 5) for q in self.geo.to_latlon(x, y))
             if v in self.missions:
                 m = self.missions[v]
                 try:

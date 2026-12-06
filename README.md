@@ -160,6 +160,22 @@ situations simulées :
 streamlit run app/app.py
 ```
 
+Connexion par rôle (comptes de démonstration, mots de passe stockés sous forme d'empreinte PBKDF2) :
+
+| Identifiant | Mot de passe | Espaces |
+| --- | --- | --- |
+| admin | rescue2026 | tous les espaces + Statistiques |
+| samu | samu190 | Tableau de bord, Régulateur SAMU, Historique |
+| trafic | trafic2026 | Tableau de bord, Centre de trafic |
+| mairie | mairie2026 | Tableau de bord, Mairie, Historique |
+| charles.nicolle, la.rabta, aziza.othmana, enfants, neurologie | hopital2026 | Tableau de bord, Hôpital (son établissement) |
+
+Les cartes de suivi (Régulateur SAMU, Centre de trafic) sont en 3D : bâtiments OpenStreetMap extrudés, feux en
+colonnes ; un interrupteur « Vue 3D » permet de repasser en 2D. Les autres pages utilisent une carte 2D légère, et le
+moteur du site n'interroge que les ambulances à chaque seconde (mode allégé) pour rester fluide. Le bouton « Lancer la
+démonstration » du tableau de bord envoie 3 ambulances vers 3 hôpitaux. Le « temps gagné » affiché est une
+estimation par rapport à la préemption classique, fondée sur les résultats des scénarios de test.
+
 Le modèle tunisien `models/ippo_tunis.pt` est utilisé s'il est disponible ; sinon, la préemption classique sert de
 référence et l'interface l'indique. Les interventions peuvent être annulées et leur historique (arrivées, annulations et
 missions interrompues à la fin d'une simulation) est enregistré dans le dossier de données utilisateur local de
