@@ -243,6 +243,21 @@ section[data-testid="stSidebar"] .st-key-logout button > div { justify-content: 
 .rg-feed__item.is-alerte time { color: var(--rg-accent-text); }
 .rg-feed__item.is-ok time { color: var(--rg-success); }
 
+/* alerte métier : remplace l'alerte native lorsque son icône Material peut apparaître en toutes lettres */
+.rg-notice {
+    display: flex; align-items: flex-start; gap: var(--rg-space-3); margin: var(--rg-space-3) 0;
+    padding: var(--rg-space-4); border: var(--rg-border-thin) solid var(--tone);
+    border-left: var(--rg-border-accent) solid var(--tone); border-radius: var(--rg-radius-lg);
+    background: var(--tone-soft); color: var(--rg-text); box-shadow: var(--rg-shadow-sm);
+}
+.rg-notice__icon {
+    display: inline-grid; place-items: center; flex-shrink: 0; width: var(--rg-chip); height: var(--rg-chip);
+    border-radius: var(--rg-radius-full); background: var(--tone); color: var(--tone-on);
+}
+.rg-notice__icon .rg-icon { font-size: var(--rg-icon-sm); }
+.rg-notice b { display: block; color: var(--tone-text); font-size: var(--rg-size-sm); line-height: var(--rg-leading-snug); }
+.rg-notice p { margin: var(--rg-space-1) 0 0; color: var(--rg-text); font-size: var(--rg-size-sm); line-height: var(--rg-leading-body); }
+
 /* =========================================================== 8. légende de la carte */
 .rg-legend {
     display: flex; flex-wrap: wrap; gap: var(--rg-space-2) var(--rg-space-4); margin-top: var(--rg-space-3);

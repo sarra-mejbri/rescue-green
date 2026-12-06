@@ -88,17 +88,31 @@ def scroll_to_top():
     components.html(
         """<script>
         const doc = window.parent.document;
-        const targets = [
-            doc.querySelector('[data-testid="stMain"]'),
-            doc.querySelector('[data-testid="stAppViewContainer"]'),
-            doc.scrollingElement
-        ].filter(Boolean);
-        const reset = () => targets.forEach((el) => {
-            el.scrollTop = 0;
-            if (typeof el.scrollTo === 'function') el.scrollTo(0, 0);
-        });
+        const reset = () => {
+            const pageTop = doc.querySelector('[data-testid="stMainBlockContainer"]') ||
+                            doc.querySelector('.block-container');
+            if (pageTop) pageTop.scrollIntoView({block: 'start', inline: 'nearest', behavior: 'instant'});
+            const targets = new Set([
+                doc.scrollingElement,
+                doc.documentElement,
+                doc.body,
+                doc.querySelector('[data-testid="stMain"]'),
+                doc.querySelector('[data-testid="stAppViewContainer"]'),
+                doc.querySelector('.stApp')
+            ].filter(Boolean));
+            let ancestor = window.frameElement;
+            while (ancestor) {
+                targets.add(ancestor);
+                ancestor = ancestor.parentElement;
+            }
+            targets.forEach((el) => {
+                el.scrollTop = 0;
+                if (typeof el.scrollTo === 'function') el.scrollTo({top: 0, left: 0, behavior: 'instant'});
+            });
+            window.parent.scrollTo({top: 0, left: 0, behavior: 'instant'});
+        };
         window.parent.requestAnimationFrame(reset);
-        window.parent.setTimeout(reset, 80);
+        [60, 180, 500, 1000].forEach((delay) => window.parent.setTimeout(reset, delay));
         </script>""",
         height=0,
         width=0,
@@ -108,6 +122,13 @@ def scroll_to_top():
 def icon(name):
     """Icône Material Symbols (la même bibliothèque que les icônes natives de Streamlit)."""
     return f'<span class="rg-icon" aria-hidden="true">{name}</span>'
+
+
+def warning_notice(text, title="Attention"):
+    """Alerte visuelle cohérente avec le design, sans icône native rendue comme du texte."""
+    html(f'<div class="rg-notice rg-tone--amber" role="status">'
+         f'<span class="rg-notice__icon">{icon("warning")}</span>'
+         f'<div><b>{title}</b><p>{text}</p></div></div>')
 
 
 def panel(key, **kwargs):
@@ -606,7 +627,7 @@ def live_samu():
                 st.rerun()
         legend()
     if eng.history_error:
-        st.warning(f"Historique local non sauvegardé : {eng.history_error}", icon=":material/warning:")
+        warning_notice(f"Historique local non sauvegardé : {eng.history_error}", "Sauvegarde indisponible")
     act = sorted([m for m in eng.missions.values() if m["phase"] not in ENDED], key=lambda m: m["num"])
     if not act:
         with panel("samu-empty"):
@@ -651,8 +672,9 @@ def page_trafic():
                 eng.set_mode(new)
                 st.rerun()
             if getattr(eng, "ai", None) is None and eng.snapshot.get("ready"):
-                st.warning("La coordination RESCUE GREEN est indisponible ; la préemption classique sert de référence.",
-                           icon=":material/warning:")
+                warning_notice("La coordination intelligente est indisponible. Les feux utilisent automatiquement "
+                               "la préemption classique pour maintenir la priorité des secours.",
+                               "Mode de secours activé")
         live_trafic_side()
     with c1:
         live_trafic_map()
@@ -800,8 +822,8 @@ def page_mairie():
         _, res = d
         a, b = res["sans"], res.get("avec")
         if b is None:
-            st.warning("Les résultats avec RESCUE GREEN sont indisponibles ; aucun chiffre comparatif n'est affiché.",
-                       icon=":material/warning:")
+            warning_notice("Les résultats avec RESCUE GREEN sont indisponibles ; aucun chiffre comparatif "
+                           "n'est affiché.", "Comparaison incomplète")
             reference, unavailable = st.columns(2)
             with reference, panel("city-reference"):
                 section("Référence · préemption classique")
@@ -846,7 +868,7 @@ def page_mairie():
 def page_history():
     title("Historique", "Interventions terminées, annulées ou interrompues")
     if eng.history_error:
-        st.warning(f"Historique local non sauvegardé : {eng.history_error}", icon=":material/warning:")
+        warning_notice(f"Historique local non sauvegardé : {eng.history_error}", "Sauvegarde indisponible")
     try:
         rows = list_missions(500)
     except HISTORY_ERRORS as exc:
@@ -952,7 +974,9 @@ if not eng.snapshot.get("ready"):
     st.rerun()
 
 # La clé change avec la page : le conteneur est recréé et joue son animation d'entrée une seule fois.
-if st.session_state.pop("scroll_to_top", False):
-    scroll_to_top()
+should_scroll_to_top = st.session_state.pop("scroll_to_top", False)
 with st.container(key=f"page-{list(PAGES).index(st.session_state.page)}"):
     PAGES[st.session_state.page][1]()
+if should_scroll_to_top:
+    # Placé après la page afin de s'exécuter une fois les cartes et panneaux montés dans le DOM.
+    scroll_to_top()
