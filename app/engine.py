@@ -33,13 +33,9 @@ NET = os.path.join(SCEN, "tunis_final.net.xml.gz")
 BACKGROUND = os.path.join(SCEN, "app_background.rou.xml")
 MODEL = os.path.join(ROOT, "models", "ippo_tunis.pt")
 
-# Bases d'ambulances (emplacements SIMULÉS, pour la démonstration), 2 ambulances par base
-BASES = {
-    "Base Bab Saadoun": (36.8088, 10.1655),
-    "Base Bab Souika": (36.8045, 10.1712),
-    "Base El Mellassine": (36.7975, 10.1560),
-    "Base Kasbah": (36.7990, 10.1690),
-}
+# Ambulances : comme les SMUR (ambulances du SAMU), elles sont stationnées aux hôpitaux généraux de la zone.
+# Nombre d'ambulances par hôpital : hypothèse de démonstration.
+AMB_PAR_HOPITAL = 2
 URGENCES = {
     "Urgence vitale (arrêt cardiaque, accident grave)": ("vitale", "générale"),
     "Urgence adulte": ("urgent", "générale"),
@@ -84,9 +80,11 @@ class Engine:
             path = [list(reversed(self.geo.to_latlon(x, y))) for x, y in pts]     # [lon, lat]
             self.roads.append({"edge": e, "path": path, "type": info["type"], "name": info["name"]})
         self.bases = {}
-        for name, (lat, lon) in BASES.items():
-            e = self.nearest_edge(lat, lon)
-            self.bases[name] = {"lat": lat, "lon": lon, "edge": e, "free": 2}
+        for name, h in self.hospitals.items():
+            if h["specialite"] == "générale":
+                short = name.replace("Hôpital ", "")
+                self.bases[f"SMUR {short}"] = {"lat": h["lat"], "lon": h["lon"], "edge": h["edge"],
+                                               "free": AMB_PAR_HOPITAL, "hospital": name}
         # positions des feux (moyenne des carrefours contrôlés)
         root = ET.parse(gzip.open(NET)).getroot()
         junc = {j.get("id"): (float(j.get("x")), float(j.get("y"))) for j in root.findall("junction")}
@@ -142,7 +140,7 @@ class Engine:
                     obs = self.env.reset(BACKGROUND)
                     self.missions.clear()
                     for b in self.bases.values():
-                        b["free"] = 2
+                        b["free"] = AMB_PAR_HOPITAL
                     self._event("all", "info", "Nouvelle journée simulée.")
                 time.sleep(max(0.0, self.env.delta_time / self.speed - (time.time() - t0)))
         except Exception as exc:          # affiché dans le site

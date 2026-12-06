@@ -59,6 +59,10 @@ PLACES = [{"name": n, "lat": la, "lon": lo} for n, la, lo in [
     ("BAB LAASSAL", 36.8100, 10.1700)]]
 
 
+LEGENDE = ("🔴 hôpital · 🔴 avec centre 🔵 : hôpital avec ambulances (SMUR) · ⚫ feu · "
+           "🟢 feu ouvert pour une ambulance · ⚪ A1 : ambulance et son trajet en vert")
+
+
 def ascii_label(text):
     """Étiquettes de carte en caractères simples (le calque de texte de la carte ne gère que l'ASCII)."""
     import unicodedata
@@ -210,8 +214,9 @@ def page_samu():
                 st.error(prop["error"])
             else:
                 st.markdown("#### 3. Proposition")
-                card("Ambulance suggérée", prop["base"].replace("Base ", ""),
-                     f"chez le patient dans {fmt_s(prop['eta_patient'])}")
+                card("Ambulance suggérée", prop["base"],
+                     f"chez le patient dans {fmt_s(prop['eta_patient'])} · "
+                     f"{eng.bases[prop['base']]['free']} ambulance(s) libre(s) sur place")
                 card("Hôpital suggéré", prop["hospital"].replace("Hôpital ", ""),
                      f"trajet {fmt_s(prop['eta_hopital'])} · {prop['hospital_load']} patient(s) déjà attendu(s)")
                 card("Arrivée à l'hôpital estimée", fmt_s(prop["eta_total"]), "prise en charge de 30 s comprise",
@@ -231,6 +236,7 @@ def live_samu():
     if eng.error:
         st.error(eng.error)
     st.pydeck_chart(make_deck(eng.snapshot), height=430, key="samu_live")
+    st.caption(LEGENDE)
     act = [m for m in eng.missions.values() if m["phase"] != "arrivée"]
     if not act:
         st.caption("Aucune ambulance en route. Créez une intervention à gauche.")
@@ -268,7 +274,7 @@ def page_trafic():
 @st.fragment(run_every="3s")
 def live_trafic_map():
     st.pydeck_chart(make_deck(eng.snapshot, congestion=True), height=560, key="traf_live")
-    st.caption("🟢 fluide · 🟠 ralenti · 🔴 bouchon · points verts vifs : feu ouvert pour une ambulance")
+    st.caption("Routes : 🟢 fluide · 🟠 ralenti · 🔴 bouchon. " + LEGENDE)
 
 
 @st.fragment(run_every="3s")
