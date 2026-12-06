@@ -56,7 +56,7 @@ LIGHT = {
     "band-start": GREEN[900], "band-end": GREEN[700], "on-band": GRAY[0], "band-muted": "#E6F5EE",
     "stripe-a": GREEN[500], "stripe-b": "transparent",
     # barre latérale : toujours menthe, en mode clair comme en mode sombre
-    "sidebar-bg": GREEN[500], "sidebar-surface": GREEN[300], "sidebar-hover": GREEN[400], "sidebar-border": "#4AB58F",
+    "sidebar-bg": "#D7ECE7", "sidebar-surface": GREEN[300], "sidebar-hover": GREEN[400], "sidebar-border": "#4AB58F",
     "sidebar-text": GREEN[950], "sidebar-muted": "#1F4D47", "sidebar-active": GREEN[800], "sidebar-on-active": GRAY[0],
     "brand": RED[500], "on-brand": GRAY[0], "key-chip": GREEN[500], "on-key-chip": GREEN[950],
     "live": RED[700],
@@ -79,7 +79,7 @@ DARK = {
     "focus": GREEN[500],
     "band-start": "#0F3D3D", "band-end": "#17574F", "on-band": GRAY[0], "band-muted": GREEN[200],
     "stripe-a": GREEN[500], "stripe-b": "transparent",
-    "sidebar-bg": GREEN[500], "sidebar-surface": GREEN[300], "sidebar-hover": GREEN[400], "sidebar-border": "#4AB58F",
+    "sidebar-bg": "#D7ECE7", "sidebar-surface": GREEN[300], "sidebar-hover": GREEN[400], "sidebar-border": "#4AB58F",
     "sidebar-text": GREEN[950], "sidebar-muted": "#1F4D47", "sidebar-active": GREEN[800], "sidebar-on-active": GRAY[0],
     "brand": RED[500], "on-brand": GRAY[0], "key-chip": GREEN[500], "on-key-chip": GREEN[950],
     "live": RED[700],

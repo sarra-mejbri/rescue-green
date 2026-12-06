@@ -23,7 +23,7 @@ orangeColor = "#9A4A0C"
 chartCategoricalColors = ["#1A7A6C", "#F4A261", "#E63946", "#1678AD", "#5DCAA5", "#8A94A6"]
 
 [theme.sidebar]
-backgroundColor = "#5DCAA5"
+backgroundColor = "#D7ECE7"
 secondaryBackgroundColor = "#8FDDC3"
 textColor = "#17302C"
 primaryColor = "#22686C"
