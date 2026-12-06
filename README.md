@@ -150,3 +150,19 @@ python src/marl.py --algo mappo --episodes 100    # → models/mappo_corridor.pt
 python src/marl.py --algo mappo --episodes 100 --resume   # reprise après Ctrl+C (sauvegarde tous les 5 épisodes)
 python src/evaluate_corridor.py --policies fixed_time preemption ippo mappo
 ```
+
+## Plateforme web de démonstration
+
+L'interface Streamlit permet de créer et suivre des interventions, de superviser les feux et de comparer des
+situations simulées :
+
+```bash
+streamlit run app/app.py
+```
+
+Le modèle tunisien `models/ippo_tunis.pt` est utilisé s'il est disponible ; sinon, les feux fonctionnent en cycle
+fixe et l'interface l'indique. Les interventions peuvent être annulées et leur historique (arrivées, annulations et
+missions interrompues à la fin d'une simulation) est enregistré dans le dossier de données utilisateur local de
+RESCUE GREEN. Les diagnostics comprennent des scénarios prédéfinis et une configuration personnalisée du trafic
+et d'un accident sur le boulevard du 9 Avril. Cette plateforme reste une démonstration SUMO : elle n'est pas
+connectée à un service réel de dispatch ni à des flux de trafic en direct.

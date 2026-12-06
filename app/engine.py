@@ -15,9 +15,11 @@ import json
 import math
 import os
 import queue
+import sqlite3
 import sys
 import threading
 import time
+import uuid
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,6 +29,7 @@ os.environ.setdefault("RG_NO_LIBSUMO", "1")      # TraCI : un processus SUMO sé
 from city_env import CityEnv  # noqa: E402
 from generate_routes_tunis import load_net, largest_scc  # noqa: E402
 from policies_corridor import FixedTimeMulti  # noqa: E402
+from history import record_mission  # noqa: E402
 
 SCEN = os.path.join(ROOT, "scenarios", "tunis")
 NET = os.path.join(SCEN, "tunis_final.net.xml.gz")
@@ -61,6 +64,8 @@ class Engine:
         self._eid = itertools.count(1)
         self.missions = {}
         self._mid = itertools.count(1)
+        self.session_id = uuid.uuid4().hex
+        self.history_error = None
         self.snapshot = {"t": 0, "cars": [], "ambulances": [], "tls": [], "congestion": {}, "ready": False}
         self.error = None
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -121,8 +126,13 @@ class Engine:
             if os.path.exists(MODEL):
                 from marl import load_policy  # noqa: WPS433
                 self.ai = load_policy(MODEL)
+            if self.ai is None:
+                self.mode = "classique"
             obs = self.env.reset(BACKGROUND)
-            self._event("all", "info", "Plateforme démarrée : 31 feux connectés au centre de Tunis.")
+            if self.ai is None:
+                self._event("all", "alerte", "Modèle absent : feux classiques activés.")
+            else:
+                self._event("all", "info", "Plateforme démarrée : 31 feux connectés au centre de Tunis.")
             last_reroute, step = 0.0, 0
             while True:
                 t0 = time.time()
@@ -137,6 +147,11 @@ class Engine:
                 self._make_snapshot(t, congestion=(step % 3 == 0))
                 step += 1
                 if done:
+                    t_end = self.env.conn.simulation.getTime()
+                    for m in self.missions.values():
+                        if m["phase"] not in ("arrivée", "annulée", "interrompue"):
+                            m["phase"], m["t_end"], m["eta"] = "interrompue", t_end, 0
+                            self._save_mission(m, "interrompue", t_end)
                     obs = self.env.reset(BACKGROUND)
                     self.missions.clear()
                     for b in self.bases.values():
@@ -161,6 +176,10 @@ class Engine:
 
     def call(self, fn, timeout=20):
         """Exécute fn() dans le fil de simulation (seul autorisé à parler à SUMO) et renvoie son résultat."""
+        if self.error:
+            raise RuntimeError(f"La simulation est arrêtée : {self.error.splitlines()[0]}")
+        if not self.thread.is_alive():
+            raise RuntimeError("Le fil de simulation est arrêté.")
         box, ev = {}, threading.Event()
         self.requests.put((fn, box, ev))
         if not ev.wait(timeout):
@@ -174,6 +193,16 @@ class Engine:
         t = self.snapshot.get("t", 0)
         self.events.append({"id": next(self._eid), "t": t, "role": role, "level": level,
                             "text": text, "hospital": hospital, "wall": time.time()})
+
+    def _save_mission(self, mission, status, ended_at):
+        key = f"{self.session_id}:{mission['id']}"
+        try:
+            record_mission(mission, key, status, ended_at)
+        except (OSError, sqlite3.Error) as exc:
+            self.history_error = str(exc)
+            self._event("all", "alerte", f"Historique non sauvegardé : {exc}")
+        else:
+            self.history_error = None
 
     # ------------------------------------------------------------------ missions (appelées via call)
     def propose(self, edge, urgence_label):
@@ -199,7 +228,8 @@ class Engine:
                     continue
                 r = c.simulation.findRoute(edge, h["edge"], vType="ambulance")
                 if r.edges:
-                    load = sum(1 for m in self.missions.values() if m["hospital"] == name and m["phase"] != "arrivée")
+                    load = sum(1 for m in self.missions.values()
+                               if m["hospital"] == name and m["phase"] not in ("arrivée", "annulée", "interrompue"))
                     hops.append((r.travelTime + 60 * load, r.travelTime, name, load))
             hops.sort()
             if not hops:
@@ -229,7 +259,8 @@ class Engine:
             try:
                 c.vehicle.setStop(vid, prop["edge"], pos=max(1.0, L * 0.5), laneIndex=0, duration=STOP_S)
             except Exception:
-                pass
+                c.vehicle.remove(vid)
+                raise
             t = c.simulation.getTime()
             self.env.amb_planned[vid] = t
             self.env.amb_timeloss[vid] = 0.0
@@ -240,7 +271,7 @@ class Engine:
                                   "urgence": prop["urgence"], "gravite": prop["gravite"], "edge": prop["edge"],
                                   "lat": lat, "lon": lon, "t0": t, "phase": "vers le patient",
                                   "eta": prop["eta_total"], "eta_initial": prop["eta_total"], "opened": set(),
-                                  "red": set(), "reroutes": 0, "timeloss": 0.0, "t_end": None, "dest": h["edge"]}
+                                  "reroutes": 0, "timeloss": 0.0, "t_end": None, "dest": h["edge"]}
             self._event("samu", "info", f"Ambulance {k} partie de {prop['base']} ({prop['urgence']}).")
             self._event("trafic", "info", f"Onde verte en préparation pour l'ambulance {k}.")
             self._event("hopital", "alerte" if prop["gravite"] == "vitale" else "info",
@@ -250,9 +281,34 @@ class Engine:
         return self.call(fn)
 
     def set_mode(self, mode):
+        if mode not in ("intelligent", "classique"):
+            raise ValueError(f"Mode de feux inconnu : {mode}")
+        if mode == "intelligent" and getattr(self, "ai", None) is None:
+            self.mode = "classique"
+            self._event("trafic", "alerte", "Modèle absent : les feux classiques restent activés.")
+            return
         self.mode = mode
         self._event("trafic", "info", "Feux intelligents activés." if mode == "intelligent"
                     else "Feux classiques (cycle fixe) activés.")
+
+    def cancel_mission(self, vid):
+        def fn():
+            mission = self.missions.get(vid)
+            if mission is None or mission["phase"] in ("arrivée", "annulée", "interrompue"):
+                return False
+            c = self.env.conn
+            if vid in c.vehicle.getIDList():
+                c.vehicle.remove(vid)
+            t = c.simulation.getTime()
+            mission["phase"], mission["t_end"], mission["eta"] = "annulée", t, 0
+            base = self.bases[mission["base"]]
+            base["free"] = min(AMB_PAR_HOPITAL, base["free"] + 1)
+            self._save_mission(mission, "annulée", t)
+            self._event("samu", "alerte", f"Intervention de l'ambulance {mission['num']} annulée.")
+            self._event("hopital", "info", f"Arrivée de l'ambulance {mission['num']} annulée.",
+                        hospital=mission["hospital"])
+            return True
+        return self.call(fn)
 
     # ------------------------------------------------------------------ suivi
     def _reroute(self):
@@ -275,12 +331,13 @@ class Engine:
         c = self.env.conn
         present = set(c.vehicle.getIDList())
         for vid, m in self.missions.items():
-            if m["phase"] == "arrivée":
+            if m["phase"] in ("arrivée", "annulée", "interrompue"):
                 continue
             if vid not in present:
                 if vid in self.env.amb_arrival:
                     m["phase"], m["t_end"], m["eta"] = "arrivée", t, 0
                     self.bases[m["base"]]["free"] += 1
+                    self._save_mission(m, "arrivée", t)
                     self._event("samu", "ok", f"Ambulance {m['num']} arrivée à {m['hospital']} "
                                 f"en {fmt_s(t - m['t0'])}.")
                     self._event("hopital", "ok", f"Ambulance {m['num']} arrivée.", hospital=m["hospital"])
@@ -317,8 +374,6 @@ class Engine:
                 if dist < 60:
                     if move in self.env.green_moves[a][self.env.green_idx[a]]:
                         m["opened"].add(a)
-                    elif c.vehicle.getSpeed(vid) < 1:
-                        m["red"].add(a)
 
     def _make_snapshot(self, t, congestion=False):
         c = self.env.conn
@@ -363,10 +418,11 @@ class Engine:
     # ------------------------------------------------------------------ indicateurs
     def kpis(self):
         done = [m for m in self.missions.values() if m["phase"] == "arrivée"]
-        active = [m for m in self.missions.values() if m["phase"] != "arrivée"]
+        active = [m for m in self.missions.values() if m["phase"] not in ("arrivée", "annulée", "interrompue")]
+        cancelled = [m for m in self.missions.values() if m["phase"] == "annulée"]
         cong = self.snapshot.get("congestion", {})
         jam = sum(1 for v in cong.values() if v < 0.35)
-        return {"done": len(done), "active": len(active),
+        return {"done": len(done), "active": len(active), "cancelled": len(cancelled),
                 "travel_mean": (sum(m["t_end"] - m["t0"] for m in done) / len(done)) if done else None,
                 "loss_mean": (sum(m["timeloss"] for m in done) / len(done)) if done else None,
                 "opened": sum(len(m["opened"]) for m in self.missions.values()),

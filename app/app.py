@@ -3,29 +3,39 @@
 Lancer :  streamlit run app/app.py
 """
 import os
+import sqlite3
 import sys
 import time
 
+import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from engine import Engine, URGENCES, fmt_s  # noqa: E402
+from history import list_missions  # noqa: E402
 
 st.set_page_config(page_title="RESCUE GREEN", page_icon="🚑", layout="wide")
 
 NAVY, GREEN, RED, AMBER, MINT = "#14213D", "#1F8A7A", "#E63946", "#F4A261", "#F2FAF6"
 st.markdown(f"""<style>
-.block-container {{padding-top: 1.2rem;}}
+.block-container {{padding: 1.2rem 2rem 3rem; max-width: 1800px;}}
 .rg-head {{display:flex;align-items:center;gap:14px;background:#1E2D50;border-radius:12px;padding:10px 18px;margin-bottom:14px}}
 .rg-sign {{background:{GREEN};color:#fff;font-weight:700;padding:6px 16px;border-radius:8px;border:3px solid #fff;letter-spacing:1px;font-size:20px}}
 .rg-sub {{color:#D8F0E6;font-size:15px}}
 .rg-card {{background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:10px;border:1px solid #DDEFE7}}
 .rg-big {{font-size:30px;font-weight:700;color:{NAVY};line-height:1.1}}
-.rg-lab {{font-size:13px;color:#5B7268}}
+.rg-lab {{font-size:14px;color:#40584F}}
 .rg-green {{background:{GREEN};color:#fff}} .rg-green .rg-lab {{color:#D8F0E6}} .rg-green .rg-big {{color:#fff}}
 .rg-ev {{font-size:14px;padding:6px 10px;border-radius:8px;margin-bottom:6px;background:#fff;border-left:5px solid {GREEN}}}
 .rg-ev.alerte {{border-left-color:{AMBER}}} .rg-ev.ok {{border-left-color:#2EB872}}
+div[data-testid="stCaptionContainer"] p {{color:#40584F;font-size:0.9rem;}}
+div[data-testid="stWidgetLabel"] p {{font-size:0.95rem;font-weight:600;}}
+div[data-testid="stMetricValue"] {{font-size:1.8rem;}}
+.stButton > button {{min-height:2.55rem;border-radius:9px;font-weight:600;}}
+.rg-legend {{display:flex;flex-wrap:wrap;gap:8px 18px;padding:8px 10px;margin:6px 0 12px;
+             background:#fff;border:1px solid #DDEFE7;border-radius:9px;color:#33483F;font-size:13px;}}
+@media (max-width: 900px) {{.block-container {{padding-left:1rem;padding-right:1rem;}}}}
 </style>""", unsafe_allow_html=True)
 
 
@@ -59,10 +69,6 @@ PLACES = [{"name": n, "lat": la, "lon": lo} for n, la, lo in [
     ("BAB LAASSAL", 36.8100, 10.1700)]]
 
 
-LEGENDE = ("🔴 hôpital · 🔴 avec centre 🔵 : hôpital avec ambulances (SMUR) · ⚫ feu · "
-           "🟢 feu ouvert pour une ambulance · ⚪ A1 : ambulance et son trajet en vert")
-
-
 def ascii_label(text):
     """Étiquettes de carte en caractères simples (le calque de texte de la carte ne gère que l'ASCII)."""
     import unicodedata
@@ -74,7 +80,7 @@ def hexrgb(h, a=255):
     return [int(h[i:i + 2], 16) for i in (0, 2, 4)] + [a]
 
 
-def make_deck(snap, congestion=False, pickable=False, show_cars=True, height=520):
+def make_deck(snap, congestion=False, pickable=False, show_cars=True, height=520, selected_edge=None):
     roads = base_roads()
     cong = snap.get("congestion", {}) if congestion else {}
     width = {"primary": 16, "trunk": 16, "secondary": 13, "tertiary": 9}
@@ -85,7 +91,10 @@ def make_deck(snap, congestion=False, pickable=False, show_cars=True, height=520
             col = hexrgb("#2EB872") if v > 0.7 else (hexrgb(AMBER) if v > 0.35 else hexrgb(RED))
         else:
             col = hexrgb("#1E2D50", 150)
-        data.append({"edge": r["edge"], "path": r["path"], "color": col, "w": width.get(r["type"], 5),
+        if r["edge"] == selected_edge:
+            col = hexrgb("#0B8F72")
+        data.append({"edge": r["edge"], "path": r["path"], "color": col,
+                     "w": 22 if r["edge"] == selected_edge else width.get(r["type"], 5),
                      "name": r["name"] or "rue sans nom"})
     layers = [pdk.Layer("PathLayer", data, id="roads", get_path="path", get_color="color", get_width="w",
                         width_min_pixels=1.5, pickable=pickable, auto_highlight=pickable)]
@@ -126,6 +135,20 @@ def make_deck(snap, congestion=False, pickable=False, show_cars=True, height=520
     view = pdk.ViewState(latitude=36.8025, longitude=10.1640, zoom=14.2, pitch=0)
     return pdk.Deck(layers=layers, initial_view_state=view, map_provider="carto",
                     map_style="https://basemaps.cartocdn.com/gl/positron-nolabels-gl-style/style.json", tooltip={"text": "{name}"} if pickable else False)
+
+
+def map_legend(congestion=False):
+    items = []
+    if congestion:
+        items.extend(["🟢 Circulation fluide", "🟠 Ralentie", "🔴 Bouchon"])
+    items.extend(["🔴 Hôpital", "🔵 Base SMUR", "⚫ Feu", "🟢 Feu servant une ambulance", "⚪ Ambulance"])
+    st.markdown('<div class="rg-legend">' + "".join(f"<span>{item}</span>" for item in items) + "</div>",
+                unsafe_allow_html=True)
+
+
+def on_street_change():
+    street = st.session_state.get("street_choice", "—")
+    st.session_state.location_edge = eng.streets.get(street)
 
 
 def notifications(role, hospital=None):
@@ -176,9 +199,32 @@ def page_accueil():
     with c[1]:
         card("Ambulances en route", k["active"])
     with c[2]:
-        card("Feux ouverts pour les ambulances", k["opened"], green=True)
+        card("Feux servis sur les trajets", k["opened"], green=True)
     with c[3]:
         card("Feux connectés", len(eng.tls_pos), "carrefours principaux de Tunis")
+    st.markdown("#### Activité récente")
+    try:
+        recent = list_missions(5)
+    except (OSError, sqlite3.Error) as exc:
+        st.error(f"Historique local indisponible : {exc}")
+        recent = []
+    if recent:
+        st.dataframe(
+            pd.DataFrame([{
+                "Date": row["closed_at"],
+                "Ambulance": f"A{row['ambulance']}",
+                "Urgence": row["urgency"],
+                "Hôpital": row["hospital"],
+                "État": row["status"].capitalize(),
+            } for row in recent]),
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.info("Les interventions terminées ou annulées apparaîtront ici.")
+    if st.button("Ouvrir l’historique complet"):
+        st.session_state.page = "Historique"
+        st.rerun()
 
 
 def page_samu():
@@ -188,26 +234,39 @@ def page_samu():
     with left:
         st.markdown("#### 1. Lieu de l'urgence")
         st.caption("Cliquez sur la rue concernée sur la carte, ou choisissez-la dans la liste.")
-        ev = st.pydeck_chart(make_deck(eng.snapshot, pickable=True, show_cars=False), height=330,
+        ev = st.pydeck_chart(make_deck(
+            eng.snapshot,
+            pickable=True,
+            show_cars=False,
+            selected_edge=st.session_state.get("location_edge"),
+        ), height=330,
                              on_select="rerun", selection_mode="single-object", key="pick_map")
-        picked = None
         try:
             objs = ev.selection.get("objects", {}).get("roads", [])
-            if objs:
-                picked = objs[0]["edge"]
+            map_edge = objs[0]["edge"] if objs else None
+            if map_edge and map_edge != st.session_state.get("last_map_edge"):
+                st.session_state.last_map_edge = map_edge
+                st.session_state.location_edge = map_edge
+                st.session_state.street_choice = "—"
         except Exception:
             pass
-        street = st.selectbox("Ou choisissez une rue", ["—"] + list(eng.streets))
-        edge = picked or (eng.streets[street] if street != "—" else None)
+        st.selectbox("Ou choisissez une rue", ["—"] + list(eng.streets), key="street_choice",
+                     on_change=on_street_change)
+        edge = st.session_state.get("location_edge")
         if edge:
             st.success(f"Lieu choisi : {eng.edges[edge]['name'] or 'rue sans nom'}")
         st.markdown("#### 2. Type d'urgence")
         urg = st.radio("Type", list(URGENCES), label_visibility="collapsed")
+        context = (edge, urg)
+        if st.session_state.get("prop_context") != context:
+            st.session_state.pop("prop", None)
+            st.session_state.pop("prop_context", None)
         if st.button("Proposer une ambulance et un hôpital", type="primary", use_container_width=True):
             if not edge:
                 st.error("Choisissez d'abord le lieu de l'urgence.")
             else:
                 st.session_state.prop = eng.propose(edge, urg)
+                st.session_state.prop_context = context
         prop = st.session_state.get("prop")
         if prop:
             if "error" in prop:
@@ -224,6 +283,7 @@ def page_samu():
                 if st.button("🚑 Envoyer l'ambulance", type="primary", use_container_width=True):
                     vid = eng.dispatch(prop)
                     st.session_state.prop = None
+                    st.session_state.pop("prop_context", None)
                     st.session_state.follow = vid
                     st.rerun()
     with right:
@@ -236,21 +296,31 @@ def live_samu():
     if eng.error:
         st.error(eng.error)
     st.pydeck_chart(make_deck(eng.snapshot), height=430, key="samu_live")
-    st.caption(LEGENDE)
-    act = [m for m in eng.missions.values() if m["phase"] != "arrivée"]
+    map_legend()
+    if eng.history_error:
+        st.warning(f"Historique local non sauvegardé : {eng.history_error}")
+    act = [m for m in eng.missions.values()
+           if m["phase"] not in ("arrivée", "annulée", "interrompue")]
     if not act:
         st.caption("Aucune ambulance en route. Créez une intervention à gauche.")
     for m in sorted(act, key=lambda m: m["num"]):
-        c = st.columns([1.2, 1, 1, 1])
+        c = st.columns([1.3, 1, 1, 1, 0.8])
         c[0].markdown(f"**Ambulance {m['num']}** · {m['phase']}  \n<span class='rg-lab'>{m['urgence']}</span>",
                       unsafe_allow_html=True)
         c[1].metric("Arrivée hôpital", fmt_s(m["eta"]))
-        c[2].metric("Feux ouverts", len(m["opened"] - m["red"]))
+        c[2].metric("Feux servis", len(m["opened"]))
         c[3].metric("Temps perdu", fmt_s(m["timeloss"]))
+        if c[4].button("Annuler", key=f"cancel_{m['id']}"):
+            if eng.cancel_mission(m["id"]):
+                st.toast(f"Intervention de l’ambulance {m['num']} annulée.", icon="↩️")
+            st.rerun()
     done = [m for m in eng.missions.values() if m["phase"] == "arrivée"][-3:]
     for m in done:
         st.caption(f"✅ Ambulance {m['num']} arrivée à {m['hospital']} en {fmt_s(m['t_end'] - m['t0'])} "
-                   f"({len(m['opened'] - m['red'])} feux ouverts, {m['reroutes']} déviation(s)).")
+                   f"({len(m['opened'])} feux servis, {m['reroutes']} déviation(s)).")
+    cancelled = [m for m in eng.missions.values() if m["phase"] == "annulée"][-3:]
+    for m in cancelled:
+        st.caption(f"↩️ Intervention de l’ambulance {m['num']} annulée.")
 
 
 def page_trafic():
@@ -263,7 +333,8 @@ def page_trafic():
         new = "intelligent" if mode.startswith("Feux intelligents") else "classique"
         if new != eng.mode:
             eng.set_mode(new)
-        if eng.mode == "intelligent" and getattr(eng, "ai", None) is None and eng.snapshot.get("ready"):
+            st.rerun()
+        if getattr(eng, "ai", None) is None and eng.snapshot.get("ready"):
             st.warning("Modèle entraîné introuvable (models/ippo_tunis.pt) : cycle fixe utilisé.")
     with c1:
         live_trafic_map()
@@ -274,7 +345,7 @@ def page_trafic():
 @st.fragment(run_every="3s")
 def live_trafic_map():
     st.pydeck_chart(make_deck(eng.snapshot, congestion=True), height=560, key="traf_live")
-    st.caption("Routes : 🟢 fluide · 🟠 ralenti · 🔴 bouchon. " + LEGENDE)
+    map_legend(congestion=True)
 
 
 @st.fragment(run_every="3s")
@@ -301,21 +372,26 @@ def page_hopital():
 
 @st.fragment(run_every="2s")
 def live_hopital(h):
-    inc = sorted([m for m in eng.missions.values() if m["hospital"] == h and m["phase"] != "arrivée"],
+    inc = sorted([m for m in eng.missions.values()
+                  if m["hospital"] == h and m["phase"] not in ("arrivée", "annulée", "interrompue")],
                  key=lambda m: m["eta"])
     c1, c2 = st.columns([1.4, 1])
     with c1:
-        st.markdown(f"#### {len(inc)} ambulance(s) en approche")
+        st.markdown(f"#### {len(inc)} intervention(s) prévue(s) pour cet établissement")
         if not inc:
-            st.caption("Aucune ambulance en route vers votre établissement.")
+            st.markdown(
+                '<div class="rg-card"><b>Aucune arrivée prévue</b><br>'
+                '<span class="rg-lab">Les prochaines interventions apparaîtront ici en temps réel.</span></div>',
+                unsafe_allow_html=True,
+            )
         for m in inc:
             col = RED if m["gravite"] == "vitale" else AMBER
             st.markdown(f'<div class="rg-card" style="border-left:8px solid {col};border-radius:0 12px 12px 0">'
                         f'<div style="display:flex;justify-content:space-between;align-items:center">'
                         f'<div><b>Ambulance {m["num"]}</b> · <span style="color:{col}">{m["urgence"]}</span><br>'
-                        f'<span class="rg-lab">{m["phase"]} · feux ouverts sur le trajet : '
-                        f'{len(m["opened"] - m["red"])}</span></div>'
-                        f'<div style="text-align:right"><div class="rg-lab">Arrivée dans</div>'
+                        f'<span class="rg-lab">{m["phase"]} · feux servis sur le trajet : '
+                        f'{len(m["opened"])}</span></div>'
+                        f'<div style="text-align:right"><div class="rg-lab">Arrivée estimée</div>'
                         f'<div class="rg-big">{fmt_s(m["eta"])}</div></div></div></div>', unsafe_allow_html=True)
         arr = [m for m in eng.missions.values() if m["hospital"] == h and m["phase"] == "arrivée"][-5:]
         if arr:
@@ -333,44 +409,111 @@ def page_mairie():
     from diagnostic import SITUATIONS, compare, report_pdf  # noqa: WPS433
     c1, c2 = st.columns([1, 1.6])
     with c1:
-        sit = st.selectbox("Situation à tester", list(SITUATIONS))
-        st.caption(SITUATIONS[sit]["desc"])
+        choices = list(SITUATIONS) + ["Situation personnalisée"]
+        sit = st.selectbox("Situation à tester", choices)
+        if sit == "Situation personnalisée":
+            traffic = st.selectbox("Niveau de trafic", ["Faible", "Normal", "Dense"])
+            traffic_key = {"Faible": "low", "Normal": "medium", "Dense": "high"}[traffic]
+            accident = st.checkbox("Simuler un accident sur le boulevard du 9 Avril")
+            accident_speed = st.slider("Vitesse résiduelle en cas d’accident (km/h)", 5, 30, 5,
+                                       disabled=not accident)
+            scenario = {
+                "label": f"Personnalisée · trafic {traffic.lower()}",
+                "routes": f"test_{traffic_key}_100.rou.xml",
+                "accident": "9 أفريل" if accident else None,
+                "accident_speed_kmh": accident_speed,
+                "desc": f"Trafic {traffic.lower()}" +
+                        (f", accident à {accident_speed} km/h sur le boulevard du 9 Avril." if accident else "."),
+            }
+            sit_label, description = scenario["label"], scenario["desc"]
+        else:
+            scenario = sit
+            sit_label, description = sit, SITUATIONS[sit]["desc"]
+        st.caption(description)
         dur = st.select_slider("Durée simulée", options=[600, 900, 1800], value=900,
                                format_func=lambda s: f"{s // 60} min")
+        diag_context = (sit_label, description, dur)
         if st.button("Comparer sans / avec RESCUE GREEN", type="primary", use_container_width=True):
             bar = st.progress(0.0, "Préparation…")
-            st.session_state.diag = (sit, compare(sit, dur, progress=lambda p, t: bar.progress(p, t)))
+            res = compare(scenario, dur, progress=lambda p, t: bar.progress(p, t))
+            st.session_state.diag_result = (diag_context, res)
     with c2:
-        d = st.session_state.get("diag")
-        if not d:
+        d = st.session_state.get("diag_result")
+        if not d or d[0] != diag_context:
             st.info("Choisissez une situation puis lancez la comparaison (environ 1 minute).")
             return
-        sit, res = d
+        _, res = d
+        st.markdown(f"#### Résultats · {sit_label} · {dur // 60} min")
         a, b = res["sans"], res.get("avec")
         if b is None:
-            st.warning("Modèle entraîné introuvable : seule la situation actuelle a été simulée.")
-            b = a
+            st.warning("Modèle entraîné introuvable : la comparaison avec RESCUE GREEN est indisponible.")
         x, y = st.columns(2)
         with x:
             card("Sans RESCUE GREEN", fmt_s(a["amb_travel_mean"]), "trajet moyen d'une ambulance")
         with y:
-            card("Avec RESCUE GREEN", fmt_s(b["amb_travel_mean"]), "trajet moyen d'une ambulance", green=True)
-        gain = a["amb_timeloss_mean"] - b["amb_timeloss_mean"]
-        wait = 100 * (1 - b["total_wait_veh_s"] / max(a["total_wait_veh_s"], 1))
-        x, y, z = st.columns(3)
-        x.metric("Temps gagné par intervention", fmt_s(gain))
-        y.metric("Attente des automobilistes", f"{-wait:+.0f} %".replace("+-", "−"))
-        z.metric("Ambulances arrivées", f"{b['amb_arrived']} / {b['amb_count']}")
-        st.bar_chart({"Sans RESCUE GREEN": [a["amb_travel_mean"], a["amb_timeloss_mean"]],
-                      "Avec RESCUE GREEN": [b["amb_travel_mean"], b["amb_timeloss_mean"]]},
-                     color=[RED, GREEN], horizontal=True, stack=False)
-        st.download_button("Télécharger le rapport PDF", report_pdf(sit, res), file_name="rapport_rescue_green.pdf",
-                           mime="application/pdf", use_container_width=True)
+            if b is None:
+                card("Avec RESCUE GREEN", "Indisponible", "modèle entraîné manquant")
+            else:
+                card("Avec RESCUE GREEN", fmt_s(b["amb_travel_mean"]), "trajet moyen d'une ambulance",
+                     green=True)
+        if b is not None:
+            gain = a["amb_timeloss_mean"] - b["amb_timeloss_mean"]
+            wait_change = 100 * (b["total_wait_veh_s"] / max(a["total_wait_veh_s"], 1) - 1)
+            x, y, z = st.columns(3)
+            x.metric("Temps gagné par intervention", fmt_s(gain))
+            y.metric("Variation de l’attente auto", f"{wait_change:+.0f} %",
+                     help="Une valeur positive indique une attente plus élevée avec RESCUE GREEN.")
+            z.metric("Ambulances arrivées", f"{b['amb_arrived']} / {b['amb_count']}")
+            chart = pd.DataFrame(
+                {
+                    "Sans RESCUE GREEN": [a["amb_travel_mean"], a["amb_timeloss_mean"]],
+                    "Avec RESCUE GREEN": [b["amb_travel_mean"], b["amb_timeloss_mean"]],
+                },
+                index=["Trajet ambulance (s)", "Temps perdu ambulance (s)"],
+            )
+            st.bar_chart(chart, color=[RED, GREEN], horizontal=True, stack=False)
+        else:
+            st.info("Le rapport ne présentera que la simulation de référence.")
+        st.download_button(
+            "Télécharger le rapport PDF",
+            report_pdf(sit_label, res, description=description),
+            file_name="rapport_rescue_green.pdf",
+            mime="application/pdf",
+            use_container_width=True,
+        )
+
+
+def page_history():
+    header("Historique · Interventions enregistrées localement")
+    if eng.history_error:
+        st.warning(f"Historique local non sauvegardé : {eng.history_error}")
+    try:
+        rows = list_missions(200)
+    except (OSError, sqlite3.Error) as exc:
+        st.error(f"Impossible de lire l’historique local : {exc}")
+        return
+    if not rows:
+        st.info("Aucune intervention terminée ou annulée pour le moment.")
+        return
+    table = pd.DataFrame([{
+        "Date de clôture": row["closed_at"],
+        "Ambulance": f"A{row['ambulance']}",
+        "Base": row["base"],
+        "Urgence": row["urgency"],
+        "Hôpital": row["hospital"],
+        "État": row["status"].capitalize(),
+        "Durée simulée": fmt_s(row["duration_s"]),
+        "Temps perdu": fmt_s(row["timeloss_s"]),
+        "Déviations": row["reroutes"],
+        "Feux servis": row["opened_lights"],
+    } for row in rows])
+    st.dataframe(table, use_container_width=True, hide_index=True)
+    st.caption("Historique conservé sur cet ordinateur, dans le dossier de données utilisateur de RESCUE GREEN.")
 
 
 # ===================================================================== navigation
 PAGES = {"Accueil": page_accueil, "Régulateur SAMU": page_samu, "Centre de trafic": page_trafic,
-         "Hôpital": page_hopital, "Mairie": page_mairie}
+         "Hôpital": page_hopital, "Mairie": page_mairie, "Historique": page_history}
 if "page" not in st.session_state:
     st.session_state.page = "Accueil"
 with st.sidebar:
@@ -381,8 +524,14 @@ with st.sidebar:
     st.session_state.page = choice
     s = eng.snapshot
     st.caption(f"Heure simulée : {fmt_clock(s.get('t', 0))} · vitesse ×{eng.speed:g}")
-    if not s.get("ready"):
+if eng.error:
+    st.error("La simulation s’est arrêtée. Consultez le détail pour corriger le démarrage.")
+    with st.expander("Détail de l’erreur"):
+        st.code(eng.error)
+    st.stop()
+if not eng.snapshot.get("ready"):
+    with st.sidebar:
         st.info("La ville démarre…")
-        time.sleep(1)
-        st.rerun()
+    time.sleep(1)
+    st.rerun()
 PAGES[st.session_state.page]()
