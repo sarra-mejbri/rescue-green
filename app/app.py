@@ -12,6 +12,7 @@ import time
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
+import streamlit.components.v1 as components
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from auth import DEMO_ACCOUNTS, ROLE_LABEL, ROLE_PAGES, authenticate  # noqa: E402
@@ -80,6 +81,28 @@ def safe(fn, *args):
 
 def html(markup):
     st.markdown(markup, unsafe_allow_html=True)
+
+
+def scroll_to_top():
+    """Replace le contenu principal en haut après un changement de page."""
+    components.html(
+        """<script>
+        const doc = window.parent.document;
+        const targets = [
+            doc.querySelector('[data-testid="stMain"]'),
+            doc.querySelector('[data-testid="stAppViewContainer"]'),
+            doc.scrollingElement
+        ].filter(Boolean);
+        const reset = () => targets.forEach((el) => {
+            el.scrollTop = 0;
+            if (typeof el.scrollTo === 'function') el.scrollTo(0, 0);
+        });
+        window.parent.requestAnimationFrame(reset);
+        window.parent.setTimeout(reset, 80);
+        </script>""",
+        height=0,
+        width=0,
+    )
 
 
 def icon(name):
@@ -901,6 +924,7 @@ with st.sidebar:
         if st.button(name, key=f"nav_{name}", icon=page_icon, use_container_width=True,
                      type="primary" if st.session_state.page == name else "secondary"):
             st.session_state.page = name
+            st.session_state.scroll_to_top = True
             st.rerun()
 
     @st.fragment(run_every="5s")
@@ -928,5 +952,7 @@ if not eng.snapshot.get("ready"):
     st.rerun()
 
 # La clé change avec la page : le conteneur est recréé et joue son animation d'entrée une seule fois.
+if st.session_state.pop("scroll_to_top", False):
+    scroll_to_top()
 with st.container(key=f"page-{list(PAGES).index(st.session_state.page)}"):
     PAGES[st.session_state.page][1]()
