@@ -129,6 +129,40 @@ div[data-testid="stCaptionContainer"] {{color:#60766E;}}
     div[data-testid="stMetric"] {{padding:9px 10px}}
     .stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {{min-height:2.85rem}}
 }}
+/* ---- identité visuelle hôpital / secours ---- */
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{background:radial-gradient(circle at 80% -10%,#d8f7ef 0,transparent 35%),linear-gradient(135deg,#f4fbfa,#e8f5f3) !important;color:#12324b;}}
+header[data-testid="stHeader"] {{background:rgba(244,251,250,.92);border-bottom:1px solid #cfe5e0;}}
+.block-container {{max-width:1680px;padding:2.4rem 2.8rem 4rem;}}
+.rg-title {{border-bottom:1px solid #c8e1dc;padding-bottom:18px;}}
+.rg-title h2 {{color:#12324b;font-size:30px;letter-spacing:-.7px;}}
+.rg-title p,.rg-lab {{color:#55756f;}}
+.rg-brand {{background:linear-gradient(135deg,#0b9b86,#0877a5);border:3px solid #fff;box-shadow:0 7px 20px rgba(8,119,165,.2);}}
+.rg-brand::before {{content:'✚';font-size:14px;margin-right:8px;color:#bfffee;}}
+.rg-kpi,.rg-card,.rg-cmp,.rg-smur {{background:rgba(255,255,255,.94);border:1px solid #cfe5e0;box-shadow:0 10px 28px rgba(19,69,78,.09);}}
+.rg-kpi .t,.rg-kpi .v,.rg-big {{color:#12324b;}}
+.rg-kpi .t,.rg-lab {{color:#55756f;}}
+.rg-kpi.g,.rg-card.g {{background:linear-gradient(135deg,#0c9f89,#087ba0);border-color:#21c9ab;box-shadow:0 12px 30px rgba(12,159,137,.22);}}
+.rg-kpi.g .t,.rg-kpi.g .v,.rg-card.g .rg-lab,.rg-card.g .rg-big {{color:#fff;}}
+.rg-mini {{background:#e6f6f2;color:#12324b;}}
+.rg-legend {{background:#fff;border:1px solid #cfe5e0;color:#315a58;padding:12px 15px;box-shadow:0 5px 15px rgba(19,69,78,.06);}}
+.rg-ev {{color:#173b4e;background:#fff;border:1px solid #d4e9e4;box-shadow:0 4px 12px rgba(19,69,78,.06);}}
+div[data-testid="stVerticalBlockBorderWrapper"] {{background:rgba(255,255,255,.78) !important;border-color:#cfe5e0 !important;border-radius:20px !important;box-shadow:0 14px 35px rgba(19,69,78,.08);}}
+.st-key-hero {{background:linear-gradient(145deg,#123b59,#087f83);border:1px solid #79dcca;box-shadow:0 22px 60px rgba(19,69,78,.2);}}
+.st-key-hero p,.st-key-hero span {{color:#d9fff5;}}
+div[data-testid="stMetric"] {{background:#fff;border-color:#cfe5e0;}}
+div[data-testid="stMetricLabel"] {{color:#55756f;}} div[data-testid="stMetricValue"] {{color:#12324b;}}
+.stButton > button,.stFormSubmitButton > button {{border:1px solid #b9d9d2;background:#fff;color:#12324b;box-shadow:0 4px 12px rgba(19,69,78,.06);}}
+.stButton > button[kind="primary"],.stFormSubmitButton > button[kind="primary"] {{background:linear-gradient(135deg,#0caa91,#087ca0) !important;border-color:#0caa91 !important;box-shadow:0 8px 22px rgba(12,170,145,.2);}}
+section[data-testid="stSidebar"] {{background:linear-gradient(180deg,#dff4ef,#c9e9e5) !important;border-right:1px solid #b5d8d2;}}
+section[data-testid="stSidebar"] p,section[data-testid="stSidebar"] span,section[data-testid="stSidebar"] div {{color:#123f54;}}
+section[data-testid="stSidebar"] button[kind="primary"] {{background:linear-gradient(135deg,#0caa91,#087ca0) !important;}}
+section[data-testid="stSidebar"] button[kind="secondary"] p,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] p {{color:#28596d !important;font-weight:600 !important;}}
+section[data-testid="stSidebar"] button[kind="secondary"]:hover p,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"]:hover p {{color:#087c83 !important;}}
+.rg-side {{background:#fff;border:1px solid #b9dcd6;color:#28596d;box-shadow:0 6px 18px rgba(19,69,78,.08);}}
+.rg-side b {{color:#12324b !important;}}
+.rg-legend span {{display:inline-flex;align-items:center;gap:4px;font-weight:600;}}
 </style>""", unsafe_allow_html=True)
 
 
@@ -316,25 +350,35 @@ def make_map(snap, congestion=False, hospital=None, cars=False, three_d=False, z
     by_edge = {r["edge"]: r["path"] for r in eng.roads}
     trails = [{"path": [p for e in a.get("route", []) if e in by_edge for p in by_edge[e]]} for a in ambs]
     if trails:
-        layers.append(pdk.Layer("PathLayer", trails, get_path="path", get_color=hexrgb(NEON, 225), get_width=20,
-                                width_min_pixels=5))
+        layers.append(pdk.Layer("PathLayer", trails, get_path="path", get_color=hexrgb(NEON, 225), get_width=24,
+                                width_min_pixels=5, joint_rounded=True, cap_rounded=True))
     if cars and snap.get("cars"):
         layers.append(pdk.Layer("ScatterplotLayer", [{"p": c} for c in snap["cars"]], get_position="p",
                                 get_fill_color=hexrgb("#5B6B85", 200), get_radius=10, radius_min_pixels=2.5,
                                 radius_max_pixels=7))
-    if three_d and eng.buildings:
-        layers.append(pdk.Layer("PolygonLayer", eng.buildings, get_polygon="polygon", extruded=True,
+    buildings = getattr(eng, "buildings", [])
+    if three_d and buildings:
+        layers.append(pdk.Layer("PolygonLayer", buildings, get_polygon="polygon", extruded=True,
                                 get_elevation="h", get_fill_color="c",
                                 get_line_color=[200, 214, 208], line_width_min_pixels=0.5, wireframe=False))
-    col = {"ambulance": hexrgb(NEON), "attente": hexrgb(AMBER), "normal": hexrgb(NAVY)}
-    tls = [dict(t, c=col[t["state"]], e=55 if t["state"] == "ambulance" else 34) for t in snap.get("tls", [])]
+    col = {"ambulance": "#13C98B", "attente": "#F59E45", "normal": "#203A5B"}
+    tls = [dict(t, c=hexrgb(col[t["state"]]), e=65 if t["state"] == "ambulance" else 34,
+                r=34 if t["state"] == "ambulance" else 24,
+                label=("FEU VERT · AMBULANCE" if t["state"] == "ambulance" else
+                       ("AMBULANCE PROCHE" if t["state"] == "attente" else "FEU NORMAL")))
+           for t in snap.get("tls", [])]
     if three_d:
         layers.append(pdk.Layer("ColumnLayer", tls, get_position="[lon, lat]", get_elevation="e", radius=9,
                                 get_fill_color="c", extruded=True, disk_resolution=12))
     else:
         layers.append(pdk.Layer("ScatterplotLayer", tls, get_position="[lon, lat]", get_fill_color="c",
-                                get_line_color=[255, 255, 255], stroked=True, line_width_min_pixels=2, get_radius=26,
+                                get_line_color=[255, 255, 255], stroked=True, line_width_min_pixels=3, get_radius="r",
                                 radius_min_pixels=6, radius_max_pixels=11))
+        active_tls = [t for t in tls if t["state"] in ("ambulance", "attente")]
+        if active_tls:
+            layers.append(pdk.Layer("TextLayer", active_tls, get_position="[lon, lat, 20]", get_text="label",
+                                    get_size=11, get_color=[18, 50, 75, 255], get_pixel_offset=[0, -25],
+                                    font_weight=800))
     hos = [{"lon": h["lon"], "lat": h["lat"], "name": ascii_label(n.replace("Hôpital ", ""))}
            for n, h in eng.hospitals.items()]
     bas = [{"lon": b["lon"], "lat": b["lat"]} for b in eng.bases.values()]
@@ -355,13 +399,17 @@ def make_map(snap, congestion=False, hospital=None, cars=False, three_d=False, z
         layers += [pdk.Layer("ScatterplotLayer", ambs, get_position="[lon, lat, 2]", get_fill_color=[255, 255, 255],
                              get_line_color=hexrgb(RED), stroked=True, line_width_min_pixels=4, get_radius=36,
                              radius_min_pixels=10, radius_max_pixels=15),
+                   pdk.Layer("ScatterplotLayer", ambs, get_position="[lon, lat, 3]", get_fill_color=hexrgb(RED, 45),
+                             get_radius=70, radius_min_pixels=17, radius_max_pixels=24),
                    pdk.Layer("TextLayer", ambs, get_position=f"[lon, lat, {z}]", get_text="label", get_size=14,
                              get_color=hexrgb(NAVY), get_pixel_offset=[0, -18], font_weight=800)]
     layers.append(pdk.Layer("TextLayer", PLACES, get_position=f"[lon, lat, {z + 20}]", get_text="name", get_size=13,
                             get_color=hexrgb("#5B7268", 230), font_weight=700))
     view = pdk.ViewState(latitude=36.8018, longitude=10.1645, zoom=zoom, pitch=52 if three_d else 0,
                          bearing=-17 if three_d else 0)
-    return pdk.Deck(layers=layers, initial_view_state=view, map_provider="carto", map_style=BASEMAP, tooltip=False)
+    return pdk.Deck(layers=layers, initial_view_state=view, map_provider="carto", map_style=BASEMAP,
+                    tooltip={"html": "<b>{label}</b><br/>État : {state}<br/>Route : {route}",
+                             "style": {"backgroundColor": "#10233f", "color": "white"}})
 
 
 # ===================================================================== connexion
