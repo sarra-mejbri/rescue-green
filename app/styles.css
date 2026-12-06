@@ -52,26 +52,34 @@ header[data-testid="stHeader"] {
 }
 
 section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: var(--rg-space-1); }
-/* barre latérale toujours dans la couleur principale (menthe), quel que soit le thème Streamlit */
+/* cockpit latéral : sombre pour séparer clairement la navigation de l'espace de travail */
 section[data-testid="stSidebar"], section[data-testid="stSidebar"] > div,
 [data-testid="stSidebarContent"], [data-testid="stSidebarHeader"], [data-testid="stSidebarUserContent"] {
-    background: var(--rg-sidebar-bg); color: var(--rg-sidebar-text);
+    background: linear-gradient(165deg, var(--rg-sidebar-bg),
+                color-mix(in srgb, var(--rg-sidebar-bg) 78%, var(--rg-sidebar-surface)));
+    color: var(--rg-sidebar-text);
 }
-section[data-testid="stSidebar"] { border-right: var(--rg-border-thin) solid var(--rg-sidebar-border); }
+section[data-testid="stSidebar"] {
+    border-right: var(--rg-border-thin) solid var(--rg-sidebar-border);
+    box-shadow: var(--rg-shadow-lg);
+}
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] { padding-top: var(--rg-space-5); }
 section[data-testid="stSidebar"] :is(p, span, b, small) { color: inherit; }
 section[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] :is(button, span) { color: var(--rg-sidebar-text); }
 section[data-testid="stSidebar"] [data-testid="stButton"] button {
-    justify-content: flex-start; min-height: var(--rg-sidebar-item); padding: 0 var(--rg-space-3);
-    border: 0; border-radius: var(--rg-radius-md); background: transparent; color: var(--rg-sidebar-text);
+    justify-content: flex-start; min-height: var(--rg-sidebar-item); padding: 0 var(--rg-space-4);
+    border: var(--rg-border-thin) solid transparent; border-radius: var(--rg-radius-md);
+    background: transparent; color: var(--rg-sidebar-text);
     font-weight: var(--rg-weight-medium); box-shadow: none;
 }
 section[data-testid="stSidebar"] [data-testid="stButton"] button > div { justify-content: flex-start; width: 100%; }
 section[data-testid="stSidebar"] [data-testid="stButton"] button p { color: inherit; }
 section[data-testid="stSidebar"] [data-testid="stButton"] button:hover {
-    background: var(--rg-sidebar-hover); color: var(--rg-sidebar-text);
+    background: var(--rg-sidebar-hover); color: var(--rg-sidebar-text); border-color: var(--rg-sidebar-border);
 }
 section[data-testid="stSidebar"] [data-testid="stButton"] button[kind="primary"] {
-    background: var(--rg-sidebar-active); color: var(--rg-sidebar-on-active); font-weight: var(--rg-weight-semibold);
+    background: var(--rg-sidebar-active); color: var(--rg-sidebar-on-active); font-weight: var(--rg-weight-bold);
+    border-color: var(--rg-sidebar-active); box-shadow: var(--rg-shadow-md);
 }
 section[data-testid="stSidebar"] .st-key-logout button {
     border: var(--rg-border-thin) solid var(--rg-sidebar-border); justify-content: center;
@@ -79,23 +87,47 @@ section[data-testid="stSidebar"] .st-key-logout button {
 section[data-testid="stSidebar"] .st-key-logout button > div { justify-content: center; }
 
 .rg-brand {
-    display: inline-flex; align-items: center; gap: var(--rg-space-2); margin: 0 0 var(--rg-space-4);
-    color: var(--rg-sidebar-text); font-weight: var(--rg-weight-black); font-size: var(--rg-size-md);
+    display: inline-flex; align-items: center; gap: var(--rg-space-3); margin: 0 0 var(--rg-space-5);
+    color: var(--rg-sidebar-text); font-weight: var(--rg-weight-black); font-size: var(--rg-size-lg);
     letter-spacing: var(--rg-tracking-wide);
 }
 .rg-brand .rg-icon {
-    display: inline-grid; place-items: center; width: var(--rg-step); height: var(--rg-step);
-    border-radius: var(--rg-radius-sm); background: var(--rg-brand); color: var(--rg-on-brand);
-    font-size: var(--rg-icon-sm);
+    display: inline-grid; place-items: center; width: var(--rg-icon-lg); height: var(--rg-icon-lg);
+    border-radius: var(--rg-radius-md); background: var(--rg-brand); color: var(--rg-on-brand);
+    font-size: var(--rg-icon-md); box-shadow: var(--rg-shadow-md);
+}
+.rg-profile {
+    display: flex; align-items: center; gap: var(--rg-space-3); margin-bottom: var(--rg-space-5);
+    padding: var(--rg-space-3); border: var(--rg-border-thin) solid var(--rg-sidebar-border);
+    border-radius: var(--rg-radius-lg); background: color-mix(in srgb, var(--rg-sidebar-surface) 88%, transparent);
+    box-shadow: var(--rg-shadow-sm);
+}
+.rg-profile__avatar {
+    display: inline-grid; place-items: center; flex-shrink: 0; width: var(--rg-icon-lg); height: var(--rg-icon-lg);
+    border-radius: var(--rg-radius-md); background: var(--rg-sidebar-active); color: var(--rg-sidebar-on-active);
+}
+.rg-profile__avatar .rg-icon { font-size: var(--rg-icon-md); }
+.rg-profile__body { min-width: 0; }
+.rg-profile__body small {
+    display: block; margin-bottom: var(--rg-space-1); color: var(--rg-sidebar-muted); font-size: var(--rg-size-xs);
+    font-weight: var(--rg-weight-bold); letter-spacing: var(--rg-tracking-wide); text-transform: uppercase;
+}
+.rg-profile__body b { display: block; overflow: hidden; color: var(--rg-sidebar-text); text-overflow: ellipsis; white-space: nowrap; }
+.rg-profile__body span { display: block; overflow: hidden; color: var(--rg-sidebar-muted); font-size: var(--rg-size-xs); text-overflow: ellipsis; white-space: nowrap; }
+.rg-sidebar-label {
+    margin: 0 var(--rg-space-3) var(--rg-space-2); color: var(--rg-sidebar-muted); font-size: var(--rg-size-xs);
+    font-weight: var(--rg-weight-bold); letter-spacing: var(--rg-tracking-wide); text-transform: uppercase;
 }
 .rg-side {
     margin-top: var(--rg-space-3);
-    background: var(--rg-sidebar-surface); border: var(--rg-border-thin) solid var(--rg-sidebar-border);
+    background: color-mix(in srgb, var(--rg-sidebar-surface) 88%, transparent);
+    border: var(--rg-border-thin) solid var(--rg-sidebar-border);
     border-radius: var(--rg-radius-md); padding: var(--rg-space-3) var(--rg-space-4);
     margin-bottom: var(--rg-space-3); font-size: var(--rg-size-sm); color: var(--rg-sidebar-muted);
     line-height: var(--rg-leading-snug);
 }
 .rg-side b { display: block; color: var(--rg-sidebar-text); font-size: var(--rg-size-md); }
+.rg-system-card { margin-top: 0; }
 .rg-status { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--rg-space-2); }
 .rg-status li { display: flex; align-items: center; gap: var(--rg-space-2); margin: 0; }
 .rg-status .rg-icon { color: var(--rg-sidebar-text); }

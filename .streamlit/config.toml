@@ -23,11 +23,11 @@ orangeColor = "#9A4A0C"
 chartCategoricalColors = ["#1A7A6C", "#F4A261", "#E63946", "#1678AD", "#5DCAA5", "#8A94A6"]
 
 [theme.sidebar]
-backgroundColor = "#D7ECE7"
-secondaryBackgroundColor = "#8FDDC3"
-textColor = "#17302C"
-primaryColor = "#22686C"
-borderColor = "#4AB58F"
+backgroundColor = "#082F3A"
+secondaryBackgroundColor = "#104854"
+textColor = "#F2FBF9"
+primaryColor = "#C8F3E2"
+borderColor = "#2A6A73"
 
 [server]
 headless = true

@@ -919,7 +919,10 @@ current_page = st.navigation([PAGE_ROUTES[name] for name in allowed], position="
 
 with st.sidebar:
     html(f'<span class="rg-brand">{icon("emergency")}RESCUE GREEN</span>')
-    html(f'<div class="rg-side"><b>{user["name"]}</b>{user.get("hospital") or ROLE_LABEL[user["role"]]}</div>')
+    html(f'<div class="rg-profile"><span class="rg-profile__avatar">{icon("shield_person")}</span>'
+         f'<div class="rg-profile__body"><small>Session sécurisée</small><b>{user["name"]}</b>'
+         f'<span>{user.get("hospital") or ROLE_LABEL[user["role"]]}</span></div></div>')
+    html('<div class="rg-sidebar-label">Navigation</div>')
     for name in allowed:
         page_icon, _ = PAGES[name]
         if st.button(name, key=f"nav_{name}", icon=page_icon, use_container_width=True,
@@ -935,7 +938,7 @@ with st.sidebar:
                  ("traffic", mode),
                  ("directions_car", f"{s.get('n_cars', 0)} véhicules · {eng.kpis()['active']} ambulance(s) en route"),
                  ("database", f"Historique : {history_backend()}")]
-        html('<div class="rg-side"><ul class="rg-status">' + "".join(
+        html('<div class="rg-sidebar-label">État du réseau</div><div class="rg-side rg-system-card"><ul class="rg-status">' + "".join(
             f'<li>{icon(ic) if ic else "<span class=rg-live aria-hidden=true></span>"}<span>{text}</span></li>'
             for ic, text in items) + "</ul></div>")
     sidebar_status()
