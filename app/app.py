@@ -32,7 +32,7 @@ st.markdown(f"""<style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap');
 html, body, [class*="css"], .stMarkdown, button, input, textarea, select {{font-family: Inter, sans-serif !important;}}
 header[data-testid="stHeader"] {{background: transparent;}}
-.block-container {{padding: 3.4rem 2rem 2.5rem; max-width: 1720px;}}
+.block-container {{padding: 2.6rem 2rem 2.5rem; max-width: 1720px;}}
 /* ---- barre latérale ---- */
 section[data-testid="stSidebar"] {{background:{NAVY};}}
 section[data-testid="stSidebar"] p, section[data-testid="stSidebar"] span, section[data-testid="stSidebar"] div {{color:#D8F0E6;}}
@@ -96,6 +96,15 @@ div[data-testid="stMetricValue"] {{font-size:1.45rem;font-weight:800;color:{NAVY
 .st-key-hero {{background:{NAVY};border-radius:20px;padding:18px 18px 14px}}
 .st-key-hero p, .st-key-hero span {{color:#D8F0E6}}
 @media (max-width: 900px) {{.block-container {{padding-left:1rem;padding-right:1rem}}}}
+@media (max-width: 700px) {{
+    .block-container {{padding:2rem .75rem 1.25rem}}
+    .rg-title h2 {{font-size:21px}}
+    .rg-kpi {{padding:11px 12px}}
+    .rg-kpi .v {{font-size:23px}}
+    .rg-cmp {{padding:12px}}
+    .rg-cmp .n {{font-size:25px}}
+    .rg-steps {{font-size:10px}}
+}}
 </style>""", unsafe_allow_html=True)
 
 
@@ -175,7 +184,10 @@ def kpis(items):
 
 
 def series(key):
-    return [p[key] for p in eng.series] or [0]
+    points = getattr(eng, "series", None)
+    if points is None:
+        return None
+    return [p[key] for p in points] or [0]
 
 
 def title(text, sub, right=None):
@@ -185,7 +197,7 @@ def title(text, sub, right=None):
         if right is None:
             on = eng.mode == "intelligent"
             st.markdown(f'<div style="text-align:right"><span class="rg-pill {"" if on else "off"}">● '
-                        f'{"Feux intelligents actifs" if on else "Préemption classique"}</span></div>',
+                        f'{"Coordination active" if on else "Préemption classique"}</span></div>',
                         unsafe_allow_html=True)
         else:
             right()
@@ -270,12 +282,13 @@ def road_layer(snap, congestion=False, pickable=False, selected_edge=None):
                      width_min_pixels=1.5, pickable=pickable, auto_highlight=pickable)
 
 
-def make_map(snap, congestion=False, hospital=None, cars=False, three_d=True, zoom=None):
+def make_map(snap, congestion=False, hospital=None, cars=False, three_d=False, zoom=None, pickable=False,
+             selected_edge=None):
     zoom = zoom or (14.55 if three_d else 14.2)
     ambs = snap.get("ambulances", [])
     if hospital:
         ambs = [a for a in ambs if eng.missions.get(a["id"], {}).get("hospital") == hospital]
-    layers = [road_layer(snap, congestion)]
+    layers = [road_layer(snap, congestion, pickable=pickable, selected_edge=selected_edge)]
     by_edge = {r["edge"]: r["path"] for r in eng.roads}
     trails = [{"path": [p for e in a.get("route", []) if e in by_edge for p in by_edge[e]]} for a in ambs]
     if trails:
@@ -333,18 +346,19 @@ def page_login():
     with left:
         with st.container(key="hero"):
             st.markdown(f'<span class="rg-brand">RESCUE GREEN</span>'
-                        f'<div style="font-weight:800;font-size:27px;color:#fff;line-height:1.25">Des feux intelligents '
+                        f'<div style="font-weight:800;font-size:27px;color:#fff;line-height:1.25">Des feux coordonnés '
                         f'qui ouvrent la route aux ambulances</div><p style="margin:6px 0 10px;font-size:14px">'
-                        f'Apprentissage par renforcement multi-agent · réseau réel du centre de Tunis</p>',
+                        f'Réseau routier du centre de Tunis simulé en direct</p>',
                         unsafe_allow_html=True)
-            st.pydeck_chart(make_map(eng.snapshot, zoom=14.3), height=300, key="login_map")
-            stats = [("−61 à −86 %", "de temps perdu par les ambulances"), ("31", "feux pilotés par l'IA"),
+            st.pydeck_chart(make_map(eng.snapshot, three_d=False, zoom=14.3), height=300, key="login_map")
+            stats = [("−61 à −86 %", "de temps perdu en test"), ("31", "feux dans la zone simulée"),
                      ("5", "hôpitaux réels")]
             cols = st.columns(3)
             for c, (v, l) in zip(cols, stats):
                 c.markdown(f'<div style="background:{ROAD};border-radius:12px;padding:9px 11px">'
                            f'<div style="font-weight:800;font-size:20px;color:{NEON}">{v}</div>'
                            f'<div style="font-size:12px;color:#AFC6C0">{l}</div></div>', unsafe_allow_html=True)
+            st.caption("Écarts mesurés dans les scénarios de test simulés, pas une garantie en circulation réelle.")
     with right:
         with st.container(border=True):
             st.markdown("## Connexion")
@@ -407,7 +421,7 @@ def live_dashboard():
     u = st.session_state.user
     k = eng.kpis()
     gain = sum(time_saved(m) for m in eng.missions.values() if m["phase"] == "arrivée")
-    kpis([("Temps gagné aujourd'hui", fmt_s(gain), series("done"), True),
+    kpis([("Temps gagné estimé · journée simulée", fmt_s(gain), None, True),
           ("Ambulances en route", k["active"], series("active"), False),
           ("Feux ouverts pour les ambulances", k["opened"], series("opened"), False),
           ("Axes en bouchon", f"{k['jams']} / {k['roads_watched']}", series("jams"), False)])
@@ -427,7 +441,7 @@ def live_dashboard():
                             f"{m['hospital'].replace('Hôpital ', '')}</span>", unsafe_allow_html=True)
                 st.markdown(timeline(m), unsafe_allow_html=True)
                 a, b = st.columns(2)
-                a.markdown(f'<div class="rg-mini"><div class="rg-lab">Arrivée dans</div><b style="font-size:19px">'
+                a.markdown(f'<div class="rg-mini"><div class="rg-lab">Arrivée estimée dans</div><b style="font-size:19px">'
                            f'{fmt_s(m["eta"])}</b></div>', unsafe_allow_html=True)
                 b.markdown(f'<div class="rg-mini g"><div class="rg-lab">Temps gagné estimé</div>'
                            f'<b style="font-size:19px">{fmt_s(time_saved(m))}</b></div>', unsafe_allow_html=True)
@@ -444,11 +458,11 @@ def live_dashboard():
 # ===================================================================== statistiques (admin)
 TEST_RESULTS = pd.DataFrame(
     [("Faible", 194.8, 136.9, 19.8), ("Moyen", 159.9, 74.5, 22.3), ("Fort", 222.0, 142.9, 55.9)],
-    columns=["Trafic", "Feux fixes", "Préemption", "RESCUE GREEN (IPPO)"]).set_index("Trafic")
+    columns=["Trafic", "Feux fixes", "Préemption", "RESCUE GREEN"]).set_index("Trafic")
 
 
 def page_stats():
-    title("Statistiques", "Bilan des interventions et performance du modèle")
+    title("Statistiques", "Bilan des interventions et résultats des scénarios de test")
     try:
         rows = list_missions(500)
     except (OSError, sqlite3.Error) as exc:
@@ -456,10 +470,11 @@ def page_stats():
         rows = []
     done = [r for r in rows if r["status"] == "arrivée"]
     live_done = [m for m in eng.missions.values() if m["phase"] == "arrivée"]
-    kpis([("Interventions enregistrées", len(rows), None, False),
+    st.caption("Les indicateurs d'historique portent sur les 500 interventions les plus récentes au maximum.")
+    kpis([("Interventions affichées", len(rows), None, False),
           ("Taux d'arrivée à l'hôpital", f"{100 * len(done) / len(rows):.0f} %" if rows else "—", None, False),
-          ("Temps gagné estimé (journée en cours)", fmt_s(sum(time_saved(m) for m in live_done)), None, True),
-          ("Feux ouverts au total", sum(r["opened_lights"] for r in rows), None, False)])
+          ("Temps gagné estimé · journée simulée", fmt_s(sum(time_saved(m) for m in live_done)), None, True),
+          ("Feux ouverts · historique affiché", sum(r["opened_lights"] for r in rows), None, False)])
     st.write("")
     c1, c2 = st.columns(2, gap="medium")
     with c1, st.container(border=True):
@@ -479,8 +494,9 @@ def page_stats():
     c3, c4 = st.columns(2, gap="medium")
     with c3, st.container(border=True):
         st.markdown("**Activité de la journée simulée**")
-        if len(eng.series) > 1:
-            df = pd.DataFrame(list(eng.series))
+        trend = getattr(eng, "series", ())
+        if len(trend) > 1:
+            df = pd.DataFrame(list(trend))
             df["Heure"] = df["t"].map(fmt_clock)
             st.line_chart(df.set_index("Heure")[["active", "jams"]].rename(
                 columns={"active": "Ambulances en route", "jams": "Axes en bouchon"}), color=[RED, AMBER])
@@ -489,7 +505,7 @@ def page_stats():
     with c4, st.container(border=True):
         st.markdown("**Temps perdu par l'ambulance · scénarios de test (s)**")
         st.bar_chart(TEST_RESULTS, color=["#8A94A6", RED, GREEN], stack=False)
-        st.caption("Moyenne sur 9 scénarios de test jamais vus pendant l'entraînement : −61 à −86 % "
+        st.caption("Moyenne sur 9 scénarios de test distincts : 61 à 86 % de temps perdu en moins "
                    "par rapport à la préemption.")
 
 
@@ -501,6 +517,13 @@ def smur_strip():
         col.markdown(f'<div class="rg-smur"><b style="color:{NAVY}">🚑 {name}</b><br><span class="rg-lab">'
                      f'{b["free"]} / {AMB_PAR_HOPITAL} ambulance(s) disponible(s)</span>'
                      f'<div class="rg-bar"><span style="width:{pct}%"></span></div></div>', unsafe_allow_html=True)
+    st.caption(f"Disponibilité de démonstration : {AMB_PAR_HOPITAL} ambulances par SMUR (hypothèse, non-inventaire réel).")
+
+
+def select_street():
+    name = st.session_state.get("street_choice", "—")
+    st.session_state.location_edge = eng.streets.get(name)
+    st.session_state.last_map_edge = None
 
 
 def page_samu():
@@ -511,24 +534,9 @@ def page_samu():
     left, right = st.columns([1, 1.55], gap="medium")
     with left, st.container(border=True):
         st.markdown("**1 · Lieu de l'urgence**")
-        st.caption("Cliquez sur la rue concernée, ou choisissez-la dans la liste.")
-        deck = pdk.Deck(layers=[road_layer(eng.snapshot, pickable=True,
-                                           selected_edge=st.session_state.get("location_edge"))],
-                        initial_view_state=pdk.ViewState(latitude=36.8025, longitude=10.1640, zoom=13.9),
-                        map_provider="carto", map_style=BASEMAP, tooltip={"text": "{name}"})
-        ev = st.pydeck_chart(deck, height=280, on_select="rerun", selection_mode="single-object", key="pick_map")
-        try:
-            objs = ev.selection.get("objects", {}).get("roads", [])
-            map_edge = objs[0]["edge"] if objs else None
-            if map_edge and map_edge != st.session_state.get("last_map_edge"):
-                st.session_state.last_map_edge = map_edge
-                st.session_state.location_edge = map_edge
-                st.session_state.street_choice = "—"
-        except Exception:
-            pass
-        st.selectbox("Ou choisissez une rue", ["—"] + list(eng.streets), key="street_choice",
-                     on_change=lambda: st.session_state.update(
-                         location_edge=eng.streets.get(st.session_state.get("street_choice", "—"))))
+        st.selectbox("Rue de l'urgence", ["—"] + list(eng.streets), key="street_choice",
+                     on_change=select_street)
+        st.caption("Vous pouvez aussi choisir la rue en cliquant dessus sur la carte à droite.")
         edge = st.session_state.get("location_edge")
         if edge:
             st.success(f"📍 Lieu choisi : {eng.edges[edge]['name'] or 'rue sans nom'}")
@@ -550,7 +558,7 @@ def page_samu():
             if "error" in prop:
                 st.error(prop["error"])
             else:
-                st.markdown("**3 · Proposition**")
+                st.markdown("**3 · Vérifier la proposition**")
                 a, b = st.columns(2)
                 with a:
                     card("Ambulance suggérée", prop["base"].replace("SMUR ", ""),
@@ -573,10 +581,21 @@ def page_samu():
 def live_samu():
     with st.container(border=True):
         h1, h2 = st.columns([3, 1], vertical_alignment="center")
-        h1.markdown("**Suivi en direct**")
+        h1.markdown("**Carte en direct · cliquez une rue pour choisir le lieu**")
         h2.toggle("Vue 3D", value=True, key="v3d_samu")
-        st.pydeck_chart(make_map(eng.snapshot, three_d=st.session_state.get("v3d_samu", True)), height=420,
-                        key="samu_live")
+        ev = st.pydeck_chart(
+            make_map(eng.snapshot, three_d=st.session_state.get("v3d_samu", True), pickable=True,
+                     selected_edge=st.session_state.get("location_edge")),
+            height=420, on_select="rerun", selection_mode="single-object", key="samu_live")
+        selection = getattr(ev, "selection", None)
+        if selection:
+            roads = selection.get("objects", {}).get("roads", [])
+            map_edge = roads[0].get("edge") if roads else None
+            if map_edge and map_edge != st.session_state.get("last_map_edge"):
+                st.session_state.last_map_edge = map_edge
+                st.session_state.location_edge = map_edge
+                st.session_state.street_choice = "—"
+                st.rerun()
         legend()
     if eng.history_error:
         st.warning(f"Historique local non sauvegardé : {eng.history_error}")
@@ -588,8 +607,8 @@ def live_samu():
             top = st.columns([2.2, 1, 1, 1, 0.8], vertical_alignment="center")
             top[0].markdown(f"**Ambulance {m['num']}** · {m['phase']}  \n<span class='rg-lab'>{m['urgence']} → "
                             f"{m['hospital'].replace('Hôpital ', '')}</span>", unsafe_allow_html=True)
-            top[1].metric("Arrivée", fmt_s(m["eta"]))
-            top[2].metric("Temps gagné", fmt_s(time_saved(m)),
+            top[1].metric("Arrivée estimée", fmt_s(m["eta"]))
+            top[2].metric("Temps gagné estimé", fmt_s(time_saved(m)),
                           help="Estimation par rapport à la préemption classique, fondée sur les scénarios de test.")
             top[3].metric("Écart estimation", fmt_signed_s(eta_gap(m)),
                           help="Écart à l'heure d'arrivée estimée au départ : positif = en avance.")
@@ -612,15 +631,15 @@ def page_trafic():
     c1, c2 = st.columns([1.7, 1], gap="medium")
     with c2:
         with st.container(border=True):
-            mode = st.radio("Pilotage des feux", ["Feux intelligents (RESCUE GREEN)",
+            mode = st.radio("Pilotage des feux", ["Coordination RESCUE GREEN",
                                                   "Préemption classique (référence)"],
                             index=0 if eng.mode == "intelligent" else 1)
-            new = "intelligent" if mode.startswith("Feux intelligents") else "preemption"
+            new = "intelligent" if mode.startswith("Coordination") else "preemption"
             if new != eng.mode:
                 eng.set_mode(new)
                 st.rerun()
             if getattr(eng, "ai", None) is None and eng.snapshot.get("ready"):
-                st.warning("Modèle entraîné introuvable : la préemption classique sert de référence.")
+                st.warning("La coordination RESCUE GREEN est indisponible ; la préemption classique sert de référence.")
         live_trafic_side()
     with c1:
         live_trafic_map()
@@ -753,16 +772,28 @@ def page_mairie():
                        f'SANS RESCUE GREEN</div><div class="rg-lab">Feux à cycle fixe, priorité donnée à l\'ambulance '
                        f'à 100 m : la pratique actuelle.</div></div>', unsafe_allow_html=True)
             b.markdown(f'<div class="rg-cmp" style="border-top:6px solid {GREEN}"><div class="h" style="color:#0F6E56">'
-                       f'AVEC RESCUE GREEN</div><div class="rg-lab">Les 31 feux sont pilotés par le modèle appris : '
-                       f'ils anticipent et se coordonnent.</div></div>', unsafe_allow_html=True)
+                       f'AVEC RESCUE GREEN</div><div class="rg-lab">Les 31 feux se coordonnent pour faciliter '
+                       f'le passage des ambulances.</div></div>', unsafe_allow_html=True)
             st.write("")
             empty("📊", "Lancez une comparaison", "Résultats et rapport PDF ici, en 1 à 3 minutes.")
             return
         _, res = d
         a, b = res["sans"], res.get("avec")
         if b is None:
-            st.warning("Modèle entraîné introuvable : la comparaison avec RESCUE GREEN est indisponible.")
-            b = a
+            st.warning("Les résultats avec RESCUE GREEN sont indisponibles ; aucun chiffre comparatif n'est affiché.")
+            reference, unavailable = st.columns(2)
+            with reference, st.container(border=True):
+                st.markdown("**Référence · préemption classique**")
+                st.metric("Trajet moyen d'une ambulance", fmt_s(a["amb_travel_mean"]))
+                st.metric("Temps perdu moyen", fmt_s(a["amb_timeloss_mean"]))
+                st.metric("Attente cumulée des automobilistes", f"{a['total_wait_veh_s'] / 60:.0f} min")
+                st.metric("Ambulances arrivées", f"{a['amb_arrived']} / {a['amb_count']}")
+            with unavailable, st.container(border=True):
+                st.markdown("**RESCUE GREEN**")
+                st.info("Aucune mesure disponible pour cette configuration.")
+            st.download_button("📄  Télécharger le rapport PDF", report_pdf(sit_label, res, description=description),
+                               file_name="rapport_rescue_green.pdf", mime="application/pdf", type="primary")
+            return
         vmax_l = max(a["amb_timeloss_mean"], b["amb_timeloss_mean"])
         vmax_w = max(a["total_wait_veh_s"], b["total_wait_veh_s"])
         x, y = st.columns(2)
@@ -786,8 +817,8 @@ def page_mairie():
         with st.container(border=True):
             g, t = st.columns([1, 2.4], vertical_alignment="center")
             g.markdown(gauge(loss_pct), unsafe_allow_html=True)
-            t.markdown(f"**Temps perdu par les ambulances : −{max(loss_pct, 0):.0f} %**  \n"
-                       f"<span class='rg-lab'>Temps gagné par intervention : "
+            t.markdown(f"**Temps perdu en simulation : −{max(loss_pct, 0):.0f} %**  \n"
+                       f"<span class='rg-lab'>Gain de temps estimé pour ce scénario : "
                        f"{fmt_s(a['amb_timeloss_mean'] - b['amb_timeloss_mean'])} · attente des automobilistes : "
                        f"{wait_pct:+.0f} % · {b['amb_arrived']} / {b['amb_count']} ambulances arrivées</span>",
                        unsafe_allow_html=True)
@@ -801,18 +832,34 @@ def page_history():
     if eng.history_error:
         st.warning(f"Historique local non sauvegardé : {eng.history_error}")
     try:
-        rows = list_missions(200)
+        rows = list_missions(500)
     except (OSError, sqlite3.Error) as exc:
         st.error(f"Impossible de lire l’historique local : {exc}")
         return
     if not rows:
         empty("🗂️", "Aucune intervention enregistrée", "Les interventions terminées ou annulées apparaîtront ici.")
         return
+    st.caption("Filtres et export appliqués aux 500 interventions les plus récentes au maximum.")
+    f1, f2, f3 = st.columns(3)
+    hospital_filter = f1.selectbox("Hôpital", ["Tous"] + sorted({r["hospital"] for r in rows}))
+    urgency_filter = f2.selectbox("Urgence", ["Toutes"] + sorted({r["urgency"] for r in rows}))
+    status_labels = {"arrivée": "Arrivée", "annulée": "Annulée", "interrompue": "Interrompue"}
+    status_filter = f3.selectbox("État", ["Tous"] + [status_labels.get(s, s.capitalize())
+                                                       for s in sorted({r["status"] for r in rows})])
+    selected_status = next((s for s, label in status_labels.items() if label == status_filter), None)
+    rows = [r for r in rows if
+            (hospital_filter == "Tous" or r["hospital"] == hospital_filter)
+            and (urgency_filter == "Toutes" or r["urgency"] == urgency_filter)
+            and (selected_status is None or r["status"] == selected_status)]
+    if not rows:
+        empty("🔎", "Aucun résultat", "Modifiez les filtres pour afficher des interventions.")
+        return
     done = [r for r in rows if r["status"] == "arrivée"]
-    kpis([("Interventions enregistrées", len(rows), None, False),
+    kpis([("Interventions affichées", len(rows), None, False),
           ("Arrivées à l'hôpital", len(done), None, False),
-          ("Durée moyenne", fmt_s(sum(r["duration_s"] for r in done) / len(done)) if done else "—", None, True),
-          ("Feux ouverts au total", sum(r["opened_lights"] for r in rows), None, False)])
+          ("Durée moyenne des arrivées", fmt_s(sum(r["duration_s"] for r in done) / len(done)) if done else "—",
+           None, True),
+          ("Feux ouverts · sélection", sum(r["opened_lights"] for r in rows), None, False)])
     st.write("")
     table = pd.DataFrame([{
         "Date de clôture": r["closed_at"], "Ambulance": f"A{r['ambulance']}", "Base": r["base"],
@@ -821,7 +868,7 @@ def page_history():
         "Feux ouverts": r["opened_lights"]} for r in rows])
     with st.container(border=True):
         st.dataframe(table, use_container_width=True, hide_index=True)
-        st.download_button("Exporter en CSV", table.to_csv(index=False).encode("utf-8-sig"),
+        st.download_button("Exporter les résultats filtrés en CSV", table.to_csv(index=False).encode("utf-8-sig"),
                            file_name="historique_rescue_green.csv", mime="text/csv")
 
 
@@ -865,7 +912,7 @@ with st.sidebar:
     @st.fragment(run_every="5s")
     def sidebar_status():
         s = eng.snapshot
-        mode = "Feux intelligents" if eng.mode == "intelligent" else "Préemption classique"
+        mode = "Coordination active" if eng.mode == "intelligent" else "Préemption classique"
         st.markdown(f'<div class="rg-side" style="margin-top:14px"><span class="rg-live"></span>'
                     f'{"Simulation active" if s.get("ready") else "Démarrage…"}<br>🕗 {fmt_clock(s.get("t", 0))} · '
                     f'vitesse ×{eng.speed:g}<br>🚦 {mode}<br>🚗 {s.get("n_cars", 0)} véhicules · 🚑 '
