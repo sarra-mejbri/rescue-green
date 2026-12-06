@@ -15,7 +15,6 @@ import json
 import math
 import os
 import queue
-import sqlite3
 import sys
 import threading
 import time
@@ -29,7 +28,7 @@ os.environ.setdefault("RG_NO_LIBSUMO", "1")      # TraCI : un processus SUMO sé
 from city_env import CityEnv  # noqa: E402
 from generate_routes_tunis import load_net, largest_scc  # noqa: E402
 from policies_corridor import PreemptionMulti  # noqa: E402
-from history import record_mission  # noqa: E402
+from history import HISTORY_ERRORS, record_mission  # noqa: E402
 
 SCEN = os.path.join(ROOT, "scenarios", "tunis")
 NET = os.path.join(SCEN, "tunis_final.net.xml.gz")
@@ -236,7 +235,7 @@ class Engine:
         key = f"{self.session_id}:{mission['id']}"
         try:
             record_mission(mission, key, status, ended_at)
-        except (OSError, sqlite3.Error) as exc:
+        except HISTORY_ERRORS as exc:
             self.history_error = str(exc)
             self._event("all", "alerte", f"Historique non sauvegardé : {exc}")
         else:

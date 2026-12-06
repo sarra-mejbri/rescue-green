@@ -7,3 +7,4 @@ numpy
 pandas
 matplotlib
 streamlit>=1.41
+psycopg[binary]>=3.2,<4

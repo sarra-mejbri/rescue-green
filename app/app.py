@@ -6,7 +6,6 @@ Comptes de démonstration : app/auth.py (affichés aussi sur la page de connexio
 import math
 import os
 import random
-import sqlite3
 import sys
 import time
 
@@ -17,7 +16,7 @@ import streamlit as st
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from auth import DEMO_ACCOUNTS, ROLE_LABEL, ROLE_PAGES, authenticate  # noqa: E402
 from engine import AMB_PAR_HOPITAL, STOP_S, URGENCES, Engine, fmt_s  # noqa: E402
-from history import list_missions  # noqa: E402
+from history import HISTORY_ERRORS, history_backend, list_missions  # noqa: E402
 
 st.set_page_config(page_title="RESCUE GREEN", page_icon="🚑", layout="wide", initial_sidebar_state="expanded")
 
@@ -465,7 +464,7 @@ def page_stats():
     title("Statistiques", "Bilan des interventions et résultats des scénarios de test")
     try:
         rows = list_missions(500)
-    except (OSError, sqlite3.Error) as exc:
+    except HISTORY_ERRORS as exc:
         st.error(f"Historique local indisponible : {exc}")
         rows = []
     done = [r for r in rows if r["status"] == "arrivée"]
@@ -833,7 +832,7 @@ def page_history():
         st.warning(f"Historique local non sauvegardé : {eng.history_error}")
     try:
         rows = list_missions(500)
-    except (OSError, sqlite3.Error) as exc:
+    except HISTORY_ERRORS as exc:
         st.error(f"Impossible de lire l’historique local : {exc}")
         return
     if not rows:
@@ -916,7 +915,8 @@ with st.sidebar:
         st.markdown(f'<div class="rg-side" style="margin-top:14px"><span class="rg-live"></span>'
                     f'{"Simulation active" if s.get("ready") else "Démarrage…"}<br>🕗 {fmt_clock(s.get("t", 0))} · '
                     f'vitesse ×{eng.speed:g}<br>🚦 {mode}<br>🚗 {s.get("n_cars", 0)} véhicules · 🚑 '
-                    f'{eng.kpis()["active"]} en route</div>', unsafe_allow_html=True)
+                    f'{eng.kpis()["active"]} en route<br>🗃️ Historique : {history_backend()}</div>',
+                    unsafe_allow_html=True)
     sidebar_status()
     if st.button(":material/logout:  Se déconnecter", use_container_width=True):
         for key in list(st.session_state.keys()):
