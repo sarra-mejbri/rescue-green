@@ -366,7 +366,7 @@ def page_login():
                     else:
                         st.session_state.user = profile
                         st.rerun()
-            with st.expander("Comptes de démonstration", icon=":material/key:"):
+            with st.expander("Comptes de démonstration"):
                 st.dataframe(pd.DataFrame(DEMO_ACCOUNTS, columns=["Identifiant", "Mot de passe", "Espace"]),
                              hide_index=True, use_container_width=True)
                 st.caption("Authentification de démonstration : mots de passe stockés sous forme d'empreinte.")
