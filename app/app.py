@@ -177,6 +177,19 @@ def fmt_clock(t):
     return f"{t // 3600 % 24:02d}:{t // 60 % 60:02d}"
 
 
+def fmt_signed_s(seconds):
+    sign = "+" if seconds >= 0 else "−"
+    return f"{sign}{fmt_s(abs(seconds))}"
+
+
+def estimated_mission_gain(mission, now):
+    if mission["phase"] == "arrivée":
+        elapsed_and_remaining = mission["t_end"] - mission["t0"]
+    else:
+        elapsed_and_remaining = max(0.0, now - mission["t0"]) + mission["eta"]
+    return mission["eta_initial"] - elapsed_and_remaining
+
+
 # ===================================================================== pages
 def page_accueil():
     header("Des feux intelligents qui ouvrent la route aux ambulances · Centre de Tunis")
@@ -265,8 +278,13 @@ def page_samu():
             if not edge:
                 st.error("Choisissez d'abord le lieu de l'urgence.")
             else:
-                st.session_state.prop = eng.propose(edge, urg)
-                st.session_state.prop_context = context
+                try:
+                    st.session_state.prop = eng.propose(edge, urg)
+                    st.session_state.prop_context = context
+                except (RuntimeError, TimeoutError) as exc:
+                    st.session_state.pop("prop", None)
+                    st.session_state.pop("prop_context", None)
+                    st.error(f"Impossible de calculer la proposition : {exc}")
         prop = st.session_state.get("prop")
         if prop:
             if "error" in prop:
@@ -281,11 +299,15 @@ def page_samu():
                 card("Arrivée à l'hôpital estimée", fmt_s(prop["eta_total"]), "prise en charge de 30 s comprise",
                      green=True)
                 if st.button("🚑 Envoyer l'ambulance", type="primary", use_container_width=True):
-                    vid = eng.dispatch(prop)
-                    st.session_state.prop = None
-                    st.session_state.pop("prop_context", None)
-                    st.session_state.follow = vid
-                    st.rerun()
+                    try:
+                        vid = eng.dispatch(prop)
+                    except (RuntimeError, TimeoutError) as exc:
+                        st.error(f"Envoi impossible : {exc}")
+                    else:
+                        st.session_state.prop = None
+                        st.session_state.pop("prop_context", None)
+                        st.session_state.follow = vid
+                        st.rerun()
     with right:
         live_samu()
 
@@ -304,20 +326,24 @@ def live_samu():
     if not act:
         st.caption("Aucune ambulance en route. Créez une intervention à gauche.")
     for m in sorted(act, key=lambda m: m["num"]):
-        c = st.columns([1.3, 1, 1, 1, 0.8])
+        c = st.columns([1.2, 0.95, 0.8, 0.9, 1.15, 0.7])
         c[0].markdown(f"**Ambulance {m['num']}** · {m['phase']}  \n<span class='rg-lab'>{m['urgence']}</span>",
                       unsafe_allow_html=True)
         c[1].metric("Arrivée hôpital", fmt_s(m["eta"]))
         c[2].metric("Feux servis", len(m["opened"]))
         c[3].metric("Temps perdu", fmt_s(m["timeloss"]))
-        if c[4].button("Annuler", key=f"cancel_{m['id']}"):
+        c[4].metric("Gain estimé", fmt_signed_s(estimated_mission_gain(m, eng.snapshot.get("t", m["t0"]))),
+                    help="Écart à l’estimation d’arrivée faite au départ ; positif = avance, négatif = retard.")
+        if c[5].button("Annuler", key=f"cancel_{m['id']}"):
             if eng.cancel_mission(m["id"]):
                 st.toast(f"Intervention de l’ambulance {m['num']} annulée.", icon="↩️")
             st.rerun()
     done = [m for m in eng.missions.values() if m["phase"] == "arrivée"][-3:]
     for m in done:
+        gain = estimated_mission_gain(m, m["t_end"])
         st.caption(f"✅ Ambulance {m['num']} arrivée à {m['hospital']} en {fmt_s(m['t_end'] - m['t0'])} "
-                   f"({len(m['opened'])} feux servis, {m['reroutes']} déviation(s)).")
+                   f"({len(m['opened'])} feux servis, {m['reroutes']} déviation(s), "
+                   f"écart à l’ETA initiale : {fmt_signed_s(gain)}).")
     cancelled = [m for m in eng.missions.values() if m["phase"] == "annulée"][-3:]
     for m in cancelled:
         st.caption(f"↩️ Intervention de l’ambulance {m['num']} annulée.")
@@ -328,14 +354,14 @@ def page_trafic():
     notifications("trafic")
     c1, c2 = st.columns([1.6, 1])
     with c2:
-        mode = st.radio("Pilotage des feux", ["Feux intelligents (RESCUE GREEN)", "Feux classiques (cycle fixe)"],
+        mode = st.radio("Pilotage des feux", ["Feux intelligents (RESCUE GREEN)", "Préemption classique (référence)"],
                         index=0 if eng.mode == "intelligent" else 1)
-        new = "intelligent" if mode.startswith("Feux intelligents") else "classique"
+        new = "intelligent" if mode.startswith("Feux intelligents") else "preemption"
         if new != eng.mode:
             eng.set_mode(new)
             st.rerun()
         if getattr(eng, "ai", None) is None and eng.snapshot.get("ready"):
-            st.warning("Modèle entraîné introuvable (models/ippo_tunis.pt) : cycle fixe utilisé.")
+            st.warning("Modèle entraîné introuvable : la préemption classique sert de référence.")
     with c1:
         live_trafic_map()
     with c2:
@@ -430,7 +456,7 @@ def page_mairie():
             scenario = sit
             sit_label, description = sit, SITUATIONS[sit]["desc"]
         st.caption(description)
-        dur = st.select_slider("Durée simulée", options=[600, 900, 1800], value=900,
+        dur = st.select_slider("Durée simulée", options=[600, 900, 1800], value=1800,
                                format_func=lambda s: f"{s // 60} min")
         diag_context = (sit_label, description, dur)
         if st.button("Comparer sans / avec RESCUE GREEN", type="primary", use_container_width=True):

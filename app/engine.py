@@ -2,7 +2,7 @@
 
   - Un fil d'exécution (thread) fait avancer la simulation 5 secondes par 5 secondes, au rythme `speed`
     (3 = trois fois plus vite que la réalité) ; les 31 feux sont pilotés par le modèle IPPO entraîné
-    (mode « intelligent ») ou par un cycle fixe (mode « classique »).
+    (mode « intelligent ») ou par la préemption classique (mode « preemption »).
   - Toutes les commandes SUMO passent par ce fil (file de requêtes) : l'interface web ne touche jamais
     SUMO directement, elle lit un « instantané » (snapshot) mis à jour à chaque pas.
   - Missions : une ambulance part d'une base, va chercher le patient (arrêt 30 s), puis va à l'hôpital.
@@ -28,7 +28,7 @@ os.environ.setdefault("RG_NO_LIBSUMO", "1")      # TraCI : un processus SUMO sé
 
 from city_env import CityEnv  # noqa: E402
 from generate_routes_tunis import load_net, largest_scc  # noqa: E402
-from policies_corridor import FixedTimeMulti  # noqa: E402
+from policies_corridor import PreemptionMulti  # noqa: E402
 from history import record_mission  # noqa: E402
 
 SCEN = os.path.join(ROOT, "scenarios", "tunis")
@@ -121,24 +121,24 @@ class Engine:
     def _run(self):
         try:
             self.env = CityEnv(NET, [BACKGROUND], sim_end=10 ** 7, label="plateforme")
-            self.fixed = FixedTimeMulti()
+            self.preemption = PreemptionMulti()
             self.ai = None
             if os.path.exists(MODEL):
                 from marl import load_policy  # noqa: WPS433
                 self.ai = load_policy(MODEL)
             if self.ai is None:
-                self.mode = "classique"
+                self.mode = "preemption"
             obs = self.env.reset(BACKGROUND)
             if self.ai is None:
-                self._event("all", "alerte", "Modèle absent : feux classiques activés.")
+                self._event("all", "alerte", "Modèle absent : préemption classique activée.")
             else:
                 self._event("all", "info", "Plateforme démarrée : 31 feux connectés au centre de Tunis.")
             last_reroute, step = 0.0, 0
             while True:
                 t0 = time.time()
                 self._serve_requests()
-                pol = self.ai if (self.mode == "intelligent" and self.ai is not None) else self.fixed
-                obs, _, done, _ = self.env.step(pol(self.env, obs))
+                policy = self._current_policy()
+                obs, _, done, _ = self.env.step(policy(self.env, obs))
                 t = self.env.conn.simulation.getTime()
                 if t - last_reroute >= REROUTE_EVERY:
                     self._reroute()
@@ -204,6 +204,29 @@ class Engine:
         else:
             self.history_error = None
 
+    def _current_policy(self):
+        if self.mode == "intelligent" and self.ai is not None:
+            return self.ai
+        return self.preemption
+
+    def _estimated_route_time(self, route, current=False):
+        """Adds an observed wait at the next red light and an average wait at later lights."""
+        wait = 0.0
+        edges = route.edges
+        for i, (incoming, outgoing) in enumerate(zip(edges, edges[1:])):
+            agent = self.env.edge_to_agent.get(incoming)
+            if agent is None:
+                continue
+            movement = (incoming, outgoing)
+            green = self.env.green_moves[agent][self.env.green_idx[agent]]
+            if current and i == 0:
+                if movement not in green:
+                    wait += max(0.0, self.env.min_green - self.env.time_since_change[agent])
+                    wait += self.env.yellow_time + self.env.delta_time
+            else:
+                wait += self.env.min_green / 2 + self.env.yellow_time + self.env.delta_time / 2
+        return route.travelTime + wait
+
     # ------------------------------------------------------------------ missions (appelées via call)
     def propose(self, edge, urgence_label):
         """Suggestion intelligente : quelle ambulance (base la plus rapide) et quel hôpital."""
@@ -216,7 +239,7 @@ class Engine:
                     continue
                 r = c.simulation.findRoute(b["edge"], edge, vType="ambulance")
                 if r.edges:
-                    cands.append((r.travelTime, name))
+                    cands.append((self._estimated_route_time(r), name))
             if not cands:
                 return {"error": "Aucune ambulance disponible pour le moment."}
             cands.sort()
@@ -230,7 +253,8 @@ class Engine:
                 if r.edges:
                     load = sum(1 for m in self.missions.values()
                                if m["hospital"] == name and m["phase"] not in ("arrivée", "annulée", "interrompue"))
-                    hops.append((r.travelTime + 60 * load, r.travelTime, name, load))
+                    travel_time = self._estimated_route_time(r)
+                    hops.append((travel_time + 60 * load, travel_time, name, load))
             hops.sort()
             if not hops:
                 return {"error": "Aucun hôpital accessible depuis ce lieu."}
@@ -281,15 +305,15 @@ class Engine:
         return self.call(fn)
 
     def set_mode(self, mode):
-        if mode not in ("intelligent", "classique"):
+        if mode not in ("intelligent", "preemption"):
             raise ValueError(f"Mode de feux inconnu : {mode}")
         if mode == "intelligent" and getattr(self, "ai", None) is None:
-            self.mode = "classique"
-            self._event("trafic", "alerte", "Modèle absent : les feux classiques restent activés.")
+            self.mode = "preemption"
+            self._event("trafic", "alerte", "Modèle absent : la préemption classique reste activée.")
             return
         self.mode = mode
         self._event("trafic", "info", "Feux intelligents activés." if mode == "intelligent"
-                    else "Feux classiques (cycle fixe) activés.")
+                    else "Préemption classique activée.")
 
     def cancel_mission(self, vid):
         def fn():
@@ -347,6 +371,7 @@ class Engine:
             stopped = c.vehicle.isStopped(vid)
             if stopped and road == m["edge"]:
                 if m["phase"] != "sur place":
+                    m["pickup_t"] = t
                     self._event("hopital", "info", f"Ambulance {m['num']} : patient pris en charge, départ imminent.",
                                 hospital=m["hospital"])
                 m["phase"] = "sur place"
@@ -358,12 +383,18 @@ class Engine:
                 idx = c.vehicle.getRouteIndex(vid)
                 cur = route[min(max(idx, 0), len(route) - 1)]
                 if m["phase"] == "vers le patient":
-                    tt = c.simulation.findRoute(cur, m["edge"], vType="ambulance").travelTime + STOP_S + \
-                        c.simulation.findRoute(m["edge"], m["dest"], vType="ambulance").travelTime
+                    to_patient = c.simulation.findRoute(cur, m["edge"], vType="ambulance")
+                    to_hospital = c.simulation.findRoute(m["edge"], m["dest"], vType="ambulance")
+                    tt = self._estimated_route_time(to_patient, current=True) + STOP_S + \
+                        self._estimated_route_time(to_hospital)
                 elif m["phase"] == "sur place":
-                    tt = STOP_S + c.simulation.findRoute(m["edge"], m["dest"], vType="ambulance").travelTime
+                    to_hospital = c.simulation.findRoute(m["edge"], m["dest"], vType="ambulance")
+                    pickup_t = m.get("pickup_t", t)
+                    stop_remaining = max(0.0, STOP_S - (t - pickup_t))
+                    tt = stop_remaining + self._estimated_route_time(to_hospital)
                 else:
-                    tt = c.simulation.findRoute(cur, m["dest"], vType="ambulance").travelTime
+                    to_hospital = c.simulation.findRoute(cur, m["dest"], vType="ambulance")
+                    tt = self._estimated_route_time(to_hospital, current=True)
                 m["eta"] = tt
             except Exception:
                 pass

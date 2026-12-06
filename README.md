@@ -160,8 +160,8 @@ situations simulées :
 streamlit run app/app.py
 ```
 
-Le modèle tunisien `models/ippo_tunis.pt` est utilisé s'il est disponible ; sinon, les feux fonctionnent en cycle
-fixe et l'interface l'indique. Les interventions peuvent être annulées et leur historique (arrivées, annulations et
+Le modèle tunisien `models/ippo_tunis.pt` est utilisé s'il est disponible ; sinon, la préemption classique sert de
+référence et l'interface l'indique. Les interventions peuvent être annulées et leur historique (arrivées, annulations et
 missions interrompues à la fin d'une simulation) est enregistré dans le dossier de données utilisateur local de
 RESCUE GREEN. Les diagnostics comprennent des scénarios prédéfinis et une configuration personnalisée du trafic
 et d'un accident sur le boulevard du 9 Avril. Cette plateforme reste une démonstration SUMO : elle n'est pas
