@@ -15,7 +15,6 @@ import json
 import math
 import os
 import queue
-import sqlite3
 import sys
 import threading
 import time
@@ -29,7 +28,7 @@ os.environ.setdefault("RG_NO_LIBSUMO", "1")      # TraCI : un processus SUMO sé
 from city_env import CityEnv  # noqa: E402
 from generate_routes_tunis import load_net, largest_scc  # noqa: E402
 from policies_corridor import PreemptionMulti  # noqa: E402
-from history import record_mission  # noqa: E402
+from history import HISTORY_ERRORS, record_mission  # noqa: E402
 
 SCEN = os.path.join(ROOT, "scenarios", "tunis")
 NET = os.path.join(SCEN, "tunis_final.net.xml.gz")
@@ -163,7 +162,8 @@ class Engine:
                 self.mode = "preemption"
             obs = self.env.reset(BACKGROUND)
             if self.ai is None:
-                self._event("all", "alerte", "Modèle absent : préemption classique activée.")
+                self._event("all", "alerte",
+                            "Coordination RESCUE GREEN indisponible : préemption classique activée.")
             else:
                 self._event("all", "info", "Plateforme démarrée : 31 feux connectés au centre de Tunis.")
             last_reroute, step = 0.0, 0
@@ -235,7 +235,7 @@ class Engine:
         key = f"{self.session_id}:{mission['id']}"
         try:
             record_mission(mission, key, status, ended_at)
-        except (OSError, sqlite3.Error) as exc:
+        except HISTORY_ERRORS as exc:
             self.history_error = str(exc)
             self._event("all", "alerte", f"Historique non sauvegardé : {exc}")
         else:
@@ -347,10 +347,11 @@ class Engine:
             raise ValueError(f"Mode de feux inconnu : {mode}")
         if mode == "intelligent" and getattr(self, "ai", None) is None:
             self.mode = "preemption"
-            self._event("trafic", "alerte", "Modèle absent : la préemption classique reste activée.")
+            self._event("trafic", "alerte",
+                        "Coordination RESCUE GREEN indisponible : la préemption classique reste activée.")
             return
         self.mode = mode
-        self._event("trafic", "info", "Feux intelligents activés." if mode == "intelligent"
+        self._event("trafic", "info", "Coordination RESCUE GREEN activée." if mode == "intelligent"
                     else "Préemption classique activée.")
 
     def cancel_mission(self, vid):

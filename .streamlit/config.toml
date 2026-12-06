@@ -1,13 +1,37 @@
+# Thème des composants natifs de Streamlit : mode clair uniquement.
+# Source unique des valeurs : app/theme.py (tests/test_app_theme.py vérifie que ce fichier reste aligné).
+# Les couleurs essentielles (barre latérale, fond, police) sont aussi imposées par app/styles.css,
+# pour rester correctes même si le navigateur a mémorisé un ancien thème Streamlit.
+
 [theme]
 base = "light"
-primaryColor = "#1F8A7A"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+baseFontSize = 16
+baseRadius = "12px"
+buttonRadius = "12px"
+showWidgetBorder = true
+metricValueFontWeight = 700
+primaryColor = "#1A7A6C"
 backgroundColor = "#F2FAF6"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#14213D"
-font = "sans serif"
+secondaryBackgroundColor = "#F7FBF9"
+textColor = "#17302C"
+borderColor = "#D3E6DD"
+linkColor = "#22686C"
+redColor = "#C42634"
+greenColor = "#22686C"
+orangeColor = "#9A4A0C"
+chartCategoricalColors = ["#1A7A6C", "#F4A261", "#E63946", "#1678AD", "#5DCAA5", "#8A94A6"]
+
+[theme.sidebar]
+backgroundColor = "#082F3A"
+secondaryBackgroundColor = "#104854"
+textColor = "#F2FBF9"
+primaryColor = "#C8F3E2"
+borderColor = "#2A6A73"
 
 [server]
 headless = true
 
 [client]
+# Pas de sélecteur de thème : l'application reste en mode clair.
 toolbarMode = "minimal"
