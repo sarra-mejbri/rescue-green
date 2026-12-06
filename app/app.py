@@ -12,7 +12,6 @@ import time
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-import streamlit.components.v1 as components
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from auth import DEMO_ACCOUNTS, ROLE_LABEL, ROLE_PAGES, authenticate  # noqa: E402
@@ -81,42 +80,6 @@ def safe(fn, *args):
 
 def html(markup):
     st.markdown(markup, unsafe_allow_html=True)
-
-
-def scroll_to_top():
-    """Replace le contenu principal en haut après un changement de page."""
-    components.html(
-        """<script>
-        const doc = window.parent.document;
-        const reset = () => {
-            const pageTop = doc.querySelector('[data-testid="stMainBlockContainer"]') ||
-                            doc.querySelector('.block-container');
-            if (pageTop) pageTop.scrollIntoView({block: 'start', inline: 'nearest', behavior: 'instant'});
-            const targets = new Set([
-                doc.scrollingElement,
-                doc.documentElement,
-                doc.body,
-                doc.querySelector('[data-testid="stMain"]'),
-                doc.querySelector('[data-testid="stAppViewContainer"]'),
-                doc.querySelector('.stApp')
-            ].filter(Boolean));
-            let ancestor = window.frameElement;
-            while (ancestor) {
-                targets.add(ancestor);
-                ancestor = ancestor.parentElement;
-            }
-            targets.forEach((el) => {
-                el.scrollTop = 0;
-                if (typeof el.scrollTo === 'function') el.scrollTo({top: 0, left: 0, behavior: 'instant'});
-            });
-            window.parent.scrollTo({top: 0, left: 0, behavior: 'instant'});
-        };
-        window.parent.requestAnimationFrame(reset);
-        [60, 180, 500, 1000].forEach((delay) => window.parent.setTimeout(reset, delay));
-        </script>""",
-        height=0,
-        width=0,
-    )
 
 
 def icon(name):
@@ -402,7 +365,6 @@ def page_login():
                         st.error("Identifiant ou mot de passe incorrect.", icon=":material/error:")
                     else:
                         st.session_state.user = profile
-                        st.session_state.page = "Tableau de bord"
                         st.rerun()
             with st.expander("Comptes de démonstration", icon=":material/key:"):
                 st.dataframe(pd.DataFrame(DEMO_ACCOUNTS, columns=["Identifiant", "Mot de passe", "Espace"]),
@@ -920,6 +882,24 @@ PAGES = {"Tableau de bord": (":material/dashboard:", page_dashboard),
          "Hôpital": (":material/local_hospital:", page_hopital),
          "Mairie": (":material/account_balance:", page_mairie),
          "Historique": (":material/history:", page_history)}
+PAGE_PATHS = {"Tableau de bord": "dashboard", "Statistiques": "statistics", "Régulateur SAMU": "samu",
+              "Centre de trafic": "traffic", "Hôpital": "hospital", "Mairie": "city-diagnostic",
+              "Historique": "history"}
+
+
+def page_runner(name):
+    """Crée une page native Streamlit tout en conservant le conteneur animé du design system."""
+    def run():
+        with st.container(key=f"page-{list(PAGES).index(name)}"):
+            PAGES[name][1]()
+    return run
+
+
+PAGE_ROUTES = {
+    name: st.Page(page_runner(name), title=name, icon=page_icon, url_path=PAGE_PATHS[name],
+                  default=name == "Tableau de bord")
+    for name, (page_icon, _) in PAGES.items()
+}
 
 eng = get_engine()
 
@@ -935,8 +915,7 @@ if "user" not in st.session_state:
 
 user = st.session_state.user
 allowed = ROLE_PAGES[user["role"]]
-if st.session_state.get("page") not in allowed:
-    st.session_state.page = allowed[0]
+current_page = st.navigation([PAGE_ROUTES[name] for name in allowed], position="hidden")
 
 with st.sidebar:
     html(f'<span class="rg-brand">{icon("emergency")}RESCUE GREEN</span>')
@@ -944,10 +923,8 @@ with st.sidebar:
     for name in allowed:
         page_icon, _ = PAGES[name]
         if st.button(name, key=f"nav_{name}", icon=page_icon, use_container_width=True,
-                     type="primary" if st.session_state.page == name else "secondary"):
-            st.session_state.page = name
-            st.session_state.scroll_to_top = True
-            st.rerun()
+                     type="primary" if current_page.title == name else "secondary"):
+            st.switch_page(PAGE_ROUTES[name])
 
     @st.fragment(run_every="5s")
     def sidebar_status():
@@ -973,10 +950,4 @@ if not eng.snapshot.get("ready"):
     time.sleep(1)
     st.rerun()
 
-# La clé change avec la page : le conteneur est recréé et joue son animation d'entrée une seule fois.
-should_scroll_to_top = st.session_state.pop("scroll_to_top", False)
-with st.container(key=f"page-{list(PAGES).index(st.session_state.page)}"):
-    PAGES[st.session_state.page][1]()
-if should_scroll_to_top:
-    # Placé après la page afin de s'exécuter une fois les cartes et panneaux montés dans le DOM.
-    scroll_to_top()
+current_page.run()
