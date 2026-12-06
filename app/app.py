@@ -529,7 +529,10 @@ def page_samu():
         st.caption("Vous pouvez aussi choisir la rue en cliquant dessus sur la carte.")
         edge = st.session_state.get("location_edge")
         if edge:
-            st.success(f"Lieu choisi : {eng.edges[edge]['name'] or 'rue sans nom'}", icon=":material/location_on:")
+            street_name = eng.edges[edge]["name"] or "Rue sans nom"
+            html(f'<div class="rg-selection rg-tone--green" role="status">'
+                 f'<span class="rg-selection__icon">{icon("location_on")}</span>'
+                 f'<div class="rg-selection__body"><small>Lieu sélectionné</small><b>{street_name}</b></div></div>')
         section("2 · Type d'urgence", "emergency", tone="red")
         urg = st.radio("Type", list(URGENCES), label_visibility="collapsed")
         context = (edge, urg)

@@ -291,6 +291,26 @@ section[data-testid="stSidebar"] .st-key-logout button > div { justify-content: 
 .rg-notice b { display: block; color: var(--tone-text); font-size: var(--rg-size-sm); line-height: var(--rg-leading-snug); }
 .rg-notice p { margin: var(--rg-space-1) 0 0; color: var(--rg-text); font-size: var(--rg-size-sm); line-height: var(--rg-leading-body); }
 
+/* confirmation compacte d'une sélection (ex. rue choisie par le SAMU) */
+.rg-selection {
+    display: flex; align-items: center; gap: var(--rg-space-3); margin: var(--rg-space-4) 0;
+    padding: var(--rg-space-3); border: var(--rg-border-thin) solid var(--tone);
+    border-radius: var(--rg-radius-md); background: var(--tone-soft); color: var(--rg-text);
+}
+.rg-selection__icon {
+    display: inline-grid; place-items: center; flex-shrink: 0; width: var(--rg-chip); height: var(--rg-chip);
+    border-radius: var(--rg-radius-sm); background: var(--tone); color: var(--tone-on);
+}
+.rg-selection__icon .rg-icon { font-size: var(--rg-icon-sm); }
+.rg-selection__body { min-width: 0; }
+.rg-selection__body small {
+    display: block; color: var(--tone-text); font-size: var(--rg-size-xs); font-weight: var(--rg-weight-semibold);
+}
+.rg-selection__body b {
+    display: block; overflow-wrap: anywhere; color: var(--rg-text); font-size: var(--rg-size-md);
+    line-height: var(--rg-leading-snug);
+}
+
 /* =========================================================== 8. légende de la carte */
 .rg-legend {
     display: flex; flex-wrap: wrap; gap: var(--rg-space-2) var(--rg-space-4); margin-top: var(--rg-space-3);
