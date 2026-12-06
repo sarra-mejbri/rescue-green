@@ -18,7 +18,7 @@ from auth import DEMO_ACCOUNTS, ROLE_LABEL, ROLE_PAGES, authenticate  # noqa: E4
 from engine import AMB_PAR_HOPITAL, STOP_S, URGENCES, Engine, fmt_s  # noqa: E402
 from history import HISTORY_ERRORS, history_backend, list_missions  # noqa: E402
 
-st.set_page_config(page_title="RESCUE GREEN", page_icon="🚑", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="RESCUE GREEN", page_icon="🚑", layout="wide", initial_sidebar_state="auto")
 
 NAVY, ROAD, GREEN, NEON, RED, AMBER, MINT, WATER = ("#14213D", "#1E2D50", "#1F8A7A", "#2EE6A8", "#E63946",
                                                     "#F4A261", "#F2FAF6", "#D8F0E6")
@@ -30,8 +30,10 @@ LOSS_RATIO_PREEMPTION = 0.9
 st.markdown(f"""<style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap');
 html, body, [class*="css"], .stMarkdown, button, input, textarea, select {{font-family: Inter, sans-serif !important;}}
-header[data-testid="stHeader"] {{background: transparent;}}
-.block-container {{padding: 2.6rem 2rem 2.5rem; max-width: 1720px;}}
+header[data-testid="stHeader"] {{background:rgba(242,250,246,.94);backdrop-filter:blur(10px);
+    border-bottom:1px solid #DDEFE7;}}
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{background:{MINT};color:{NAVY};}}
+.block-container {{padding: 2.35rem 2rem 3rem; max-width: 1560px;}}
 /* ---- barre latérale ---- */
 section[data-testid="stSidebar"] {{background:{NAVY};}}
 section[data-testid="stSidebar"] p, section[data-testid="stSidebar"] span, section[data-testid="stSidebar"] div {{color:#D8F0E6;}}
@@ -57,8 +59,9 @@ section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] p {{
     animation:rgp 1.4s infinite;vertical-align:middle}}
 @keyframes rgp {{50% {{opacity:.25}}}}
 /* ---- contenu ---- */
-.rg-title h2 {{margin:0;font-weight:800;font-size:25px;color:{NAVY}}}
-.rg-title p {{margin:2px 0 0;color:#5B7268;font-size:14px}}
+.rg-title {{padding-bottom:12px;border-bottom:1px solid #DDEFE7}}
+.rg-title h2 {{margin:0;font-weight:800;font-size:26px;letter-spacing:-.35px;color:{NAVY}}}
+.rg-title p {{margin:4px 0 0;color:#5B7268;font-size:14px}}
 .rg-pill {{display:inline-block;background:{GREEN};color:#fff;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600}}
 .rg-pill.off {{background:{AMBER};color:{NAVY}}}
 .rg-kpi {{background:#fff;border:1px solid #DDEFE7;border-radius:16px;padding:13px 15px;height:100%}}
@@ -90,19 +93,41 @@ section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] p {{
 .rg-cmp .h {{font-size:12px;font-weight:600;letter-spacing:.5px}} .rg-cmp .n {{font-weight:800;font-size:32px}}
 .rg-fill {{height:11px;border-radius:6px;margin-top:4px}}
 div[data-testid="stVerticalBlockBorderWrapper"] {{background:#fff;border-radius:16px !important;border-color:#DDEFE7 !important}}
-.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {{border-radius:11px;font-weight:600;min-height:2.6rem}}
+div[data-testid="stVerticalBlockBorderWrapper"] {{box-shadow:0 6px 22px rgba(20,33,61,.045)}}
+.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {{
+    border-radius:11px;font-weight:600;min-height:2.65rem;transition:all .16s ease;
+    border-color:#D4E5DC;background:#fff;color:{NAVY};}}
+.stButton > button:hover, .stDownloadButton > button:hover, .stFormSubmitButton > button:hover {{
+    border-color:{GREEN};color:{GREEN};box-shadow:0 4px 12px rgba(31,138,122,.12);}}
+.stButton > button[kind="primary"], .stButton > button[data-testid="stBaseButton-primary"],
+.stDownloadButton > button[kind="primary"], .stFormSubmitButton > button[kind="primary"] {{
+    background:{GREEN} !important;border-color:{GREEN} !important;color:#fff !important;}}
+.stButton > button[kind="primary"]:hover, .stButton > button[data-testid="stBaseButton-primary"]:hover,
+.stDownloadButton > button[kind="primary"]:hover, .stFormSubmitButton > button[kind="primary"]:hover {{
+    background:#176E62 !important;border-color:#176E62 !important;transform:translateY(-1px);}}
+div[data-testid="stMetric"] {{background:#fff;border:1px solid #DDEFE7;border-radius:14px;padding:11px 14px;}}
+div[data-testid="stMetricLabel"] {{color:#5B7268;font-size:12px;}}
 div[data-testid="stMetricValue"] {{font-size:1.45rem;font-weight:800;color:{NAVY}}}
+div[data-testid="stAlert"] {{border-radius:13px;border-left-width:4px;}}
+div[data-testid="stDataFrame"] {{border:1px solid #DDEFE7;border-radius:13px;overflow:hidden;}}
+div[data-baseweb="select"] > div, div[data-testid="stTextInput"] input,
+div[data-testid="stNumberInput"] input {{background:#fff;border-color:#D4E5DC;border-radius:10px;}}
+div[data-baseweb="select"] > div:focus-within, div[data-testid="stTextInput"] input:focus,
+div[data-testid="stNumberInput"] input:focus {{border-color:{GREEN};box-shadow:0 0 0 2px rgba(31,138,122,.13);}}
+div[data-testid="stCaptionContainer"] {{color:#60766E;}}
 .st-key-hero {{background:{NAVY};border-radius:20px;padding:18px 18px 14px}}
 .st-key-hero p, .st-key-hero span {{color:#D8F0E6}}
 @media (max-width: 900px) {{.block-container {{padding-left:1rem;padding-right:1rem}}}}
 @media (max-width: 700px) {{
-    .block-container {{padding:2rem .75rem 1.25rem}}
+    .block-container {{padding:1.65rem .75rem 1.25rem}}
     .rg-title h2 {{font-size:21px}}
     .rg-kpi {{padding:11px 12px}}
     .rg-kpi .v {{font-size:23px}}
     .rg-cmp {{padding:12px}}
     .rg-cmp .n {{font-size:25px}}
     .rg-steps {{font-size:10px}}
+    div[data-testid="stMetric"] {{padding:9px 10px}}
+    .stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {{min-height:2.85rem}}
 }}
 </style>""", unsafe_allow_html=True)
 
