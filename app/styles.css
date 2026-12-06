@@ -51,6 +51,12 @@ header[data-testid="stHeader"] {
     padding: var(--rg-space-12) var(--rg-space-4) var(--rg-space-10);
 }
 
+/* Aucun vestige de navigation sur l'écran de connexion, notamment après une déconnexion. */
+body:has(.st-key-login) section[data-testid="stSidebar"],
+body:has(.st-key-login) [data-testid="stSidebarCollapsedControl"] {
+    display: none;
+}
+
 section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: var(--rg-space-1); }
 /* cockpit latéral : sombre pour séparer clairement la navigation de l'espace de travail */
 section[data-testid="stSidebar"], section[data-testid="stSidebar"] > div,
