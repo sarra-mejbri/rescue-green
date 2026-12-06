@@ -163,7 +163,8 @@ class Engine:
                 self.mode = "preemption"
             obs = self.env.reset(BACKGROUND)
             if self.ai is None:
-                self._event("all", "alerte", "Modèle absent : préemption classique activée.")
+                self._event("all", "alerte",
+                            "Coordination RESCUE GREEN indisponible : préemption classique activée.")
             else:
                 self._event("all", "info", "Plateforme démarrée : 31 feux connectés au centre de Tunis.")
             last_reroute, step = 0.0, 0
@@ -347,10 +348,11 @@ class Engine:
             raise ValueError(f"Mode de feux inconnu : {mode}")
         if mode == "intelligent" and getattr(self, "ai", None) is None:
             self.mode = "preemption"
-            self._event("trafic", "alerte", "Modèle absent : la préemption classique reste activée.")
+            self._event("trafic", "alerte",
+                        "Coordination RESCUE GREEN indisponible : la préemption classique reste activée.")
             return
         self.mode = mode
-        self._event("trafic", "info", "Feux intelligents activés." if mode == "intelligent"
+        self._event("trafic", "info", "Coordination RESCUE GREEN activée." if mode == "intelligent"
                     else "Préemption classique activée.")
 
     def cancel_mission(self, vid):

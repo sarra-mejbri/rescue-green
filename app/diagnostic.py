@@ -1,7 +1,7 @@
-"""Diagnostic municipal : simule une situation AVEC et SANS RESCUE GREEN et produit un rapport PDF.
+"""Diagnostic municipal : simule une situation avec et sans RESCUE GREEN et produit un rapport PDF.
 
 Sans RESCUE GREEN = la pratique actuelle : feux à cycle fixe + priorité donnée à l'ambulance au dernier
-moment (préemption, 100 m). Avec RESCUE GREEN = les 31 feux pilotés par le modèle appris.
+moment (préemption, 100 m). Avec RESCUE GREEN = coordination des 31 feux dans la simulation.
 """
 import io
 import os
@@ -101,12 +101,13 @@ def report_pdf(situation, res, description=None):
         if b:
             gain = a["amb_timeloss_mean"] - b["amb_timeloss_mean"]
             wait_change = 100 * (b["total_wait_veh_s"] / max(a["total_wait_veh_s"], 1) - 1)
-            fig.text(0.08, y - 0.06, f"Temps gagné par intervention : {gain:.0f} s", fontsize=15,
+            fig.text(0.08, y - 0.06, f"Gain de temps estimé par ambulance dans ce scénario : {gain:.0f} s",
+                     fontsize=13,
                      color=green, fontweight="bold")
             fig.text(0.08, y - 0.09, f"Variation de l'attente autos : {wait_change:+.0f} %",
                      fontsize=13, color=navy)
         else:
-            fig.text(0.08, y - 0.06, "Comparaison RESCUE GREEN indisponible : modèle absent.",
+            fig.text(0.08, y - 0.06, "Comparaison RESCUE GREEN indisponible pour cette simulation.",
                      fontsize=12, color=red, fontweight="bold")
         ax = fig.add_axes([0.1, 0.12, 0.8, 0.35], facecolor=mint)
         labels = ["Trajet\nambulance (s)", "Temps perdu\nambulance (s)", "Attente autos\n(×100 min)"]
@@ -119,10 +120,10 @@ def report_pdf(situation, res, description=None):
         ax.set_xticks(list(x), labels)
         ax.spines[["top", "right"]].set_visible(False)
         ax.legend(frameon=False)
-        conclusion = ("Sans = feux à cycle fixe + priorité ambulance au dernier moment. Avec = 31 feux pilotés "
-                      "par apprentissage par renforcement." if b else
-                      "Référence simulée sans modèle RESCUE GREEN ; les résultats « avec » ne sont pas disponibles.")
-        fig.text(0.08, 0.05, conclusion + " Résultats issus de la simulation SUMO.",
+        conclusion = ("Sans = feux à cycle fixe + priorité ambulance au dernier moment. Avec = coordination des "
+                      "31 feux dans la simulation." if b else
+                      "Référence simulée ; les résultats avec RESCUE GREEN ne sont pas disponibles.")
+        fig.text(0.08, 0.05, conclusion + " Résultats de simulation, sans garantie de résultat en circulation réelle.",
                  fontsize=7.5, color="#5B7268", wrap=True)
         pdf.savefig(fig, facecolor=mint)
         plt.close(fig)
