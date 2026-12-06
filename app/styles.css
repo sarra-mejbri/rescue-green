@@ -98,13 +98,14 @@ section[data-testid="stSidebar"] .st-key-logout button > div { justify-content: 
 }
 .rg-profile {
     display: flex; align-items: center; gap: var(--rg-space-3); margin-bottom: var(--rg-space-5);
-    padding: var(--rg-space-3); border: var(--rg-border-thin) solid var(--rg-sidebar-border);
+    min-height: var(--rg-space-16); padding: var(--rg-space-4); border: var(--rg-border-thin) solid var(--rg-sidebar-border);
     border-radius: var(--rg-radius-lg); background: color-mix(in srgb, var(--rg-sidebar-surface) 88%, transparent);
     box-shadow: var(--rg-shadow-sm);
 }
 .rg-profile__avatar {
     display: inline-grid; place-items: center; flex-shrink: 0; width: var(--rg-icon-lg); height: var(--rg-icon-lg);
-    border-radius: var(--rg-radius-md); background: var(--rg-sidebar-active); color: var(--rg-sidebar-on-active);
+    border: var(--rg-border-thin) solid var(--rg-sidebar-border); border-radius: var(--rg-radius-md);
+    background: var(--rg-sidebar-hover); color: var(--rg-sidebar-text);
 }
 .rg-profile__avatar .rg-icon { font-size: var(--rg-icon-md); }
 .rg-profile__body { min-width: 0; }
@@ -115,7 +116,7 @@ section[data-testid="stSidebar"] .st-key-logout button > div { justify-content: 
 .rg-profile__body b { display: block; overflow: hidden; color: var(--rg-sidebar-text); text-overflow: ellipsis; white-space: nowrap; }
 .rg-profile__body span { display: block; overflow: hidden; color: var(--rg-sidebar-muted); font-size: var(--rg-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 .rg-sidebar-label {
-    margin: 0 var(--rg-space-3) var(--rg-space-2); color: var(--rg-sidebar-muted); font-size: var(--rg-size-xs);
+    margin: var(--rg-space-6) var(--rg-space-3) var(--rg-space-3); color: var(--rg-sidebar-muted); font-size: var(--rg-size-xs);
     font-weight: var(--rg-weight-bold); letter-spacing: var(--rg-tracking-wide); text-transform: uppercase;
 }
 .rg-side {

@@ -918,10 +918,13 @@ allowed = ROLE_PAGES[user["role"]]
 current_page = st.navigation([PAGE_ROUTES[name] for name in allowed], position="hidden")
 
 with st.sidebar:
+    profile_name = ROLE_LABEL[user["role"]] if user["role"] == "admin" else user["name"]
+    profile_detail = user.get("hospital") or ROLE_LABEL[user["role"]]
+    profile_detail_html = "" if profile_detail == profile_name else f"<span>{profile_detail}</span>"
     html(f'<span class="rg-brand">{icon("emergency")}RESCUE GREEN</span>')
     html(f'<div class="rg-profile"><span class="rg-profile__avatar">{icon("shield_person")}</span>'
-         f'<div class="rg-profile__body"><small>Session sécurisée</small><b>{user["name"]}</b>'
-         f'<span>{user.get("hospital") or ROLE_LABEL[user["role"]]}</span></div></div>')
+         f'<div class="rg-profile__body"><small>Session sécurisée</small><b>{profile_name}</b>'
+         f'{profile_detail_html}</div></div>')
     html('<div class="rg-sidebar-label">Navigation</div>')
     for name in allowed:
         page_icon, _ = PAGES[name]
